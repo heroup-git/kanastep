@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <!-- 모바일 기기 화면 크기에 맞게 비율을 자동 조정 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>카나스텝 (KanaStep) v4.0 - 문자 · 기초단어 100 · 퀴즈</title>
+  <!-- 디자인 스타일시트 연결 -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 앱 전체를 감싸는 중앙 정렬 컨테이너 -->
+  <div class="app-container">
+
+    <!-- 1. 상단 공통 헤더 (문자/단어 모드 선택, 세부 분류 선택, 마스터 진도율) -->
+    <header class="app-header">
+      <div class="title-row">
+        <h1>카나스텝 <span class="badge">v4.0 입문</span></h1>
+        <button id="resetBtn" class="text-btn" title="학습 진도 및 오답 기록 초기화">초기화</button>
+      </div>
+      <p class="subtitle">히라가나·가타카나부터 입문 필수 기초 단어 100개까지 마스터하세요.</p>
+
+      <!-- 1차 탭: 히라가나 / 가타카나 / 기초 단어 전환 -->
+      <div class="script-tabs three-cols" role="tablist">
+        <button class="script-tab active" data-script="hiragana">히라가나</button>
+        <button class="script-tab" data-script="katakana">가타카나</button>
+        <button class="script-tab" data-script="words">기초 단어 (100)</button>
+      </div>
+
+      <!-- 2차 탭: 자바스크립트(app.js)가 현재 모드에 맞는 세부 분류 버튼을 자동으로 채워 넣음 -->
+      <div id="categoryTabs" class="category-tabs" role="tablist"></div>
+
+      <!-- 현재 선택한 분류의 마스터 진도율 막대(프로그레스 바) -->
+      <div class="progress-box">
+        <div class="progress-info">
+          <span id="progressLabel">히라가나 · 청음 진도</span>
+          <strong id="progressText">0 / 46자 (0%)</strong>
+        </div>
+        <div class="progress-track">
+          <div id="progressFill" class="progress-fill" style="width: 0%;"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. 발음 속도 조절 컨트롤 바 -->
+    <section class="control-bar">
+      <span class="control-label">발음 속도 <kbd>S</kbd></span>
+      <div class="speed-group">
+        <button id="speedNormal" class="speed-btn active" data-rate="1.0">1.0x 보통</button>
+        <button id="speedSlow" class="speed-btn" data-rate="0.7">0.7x 천천히</button>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <!-- [화면 1] 문자 차트 & 단어장 목록 뷰                          -->
+    <!-- ============================================================ -->
+    <div id="chartView">
+      <!-- [1-A] 문자 모드일 때 보이는 상세 카드 -->
+      <section class="detail-card" id="kanaDetailCard">
+        <div class="detail-main">
+          <div class="detail-char" id="detailChar">あ</div>
+          <div class="detail-info">
+            <div class="detail-reading" id="detailReading">a (아)</div>
+            <p class="detail-tip" id="detailTip">글자를 클릭하면 발음과 암기 팁이 표시됩니다.</p>
+            <button id="replayBtn" class="replay-btn">🔊 발음 다시 듣기 <kbd>Space</kbd></button>
+          </div>
+        </div>
+
+        <div class="score-buttons">
+          <button class="score-btn score-0" data-score="0"><kbd>1</kbd> 미학습</button>
+          <button class="score-btn score-1" data-score="1"><kbd>2</kbd> 헷갈림</button>
+          <button class="score-btn score-2" data-score="2"><kbd>3</kbd> 마스터 완료</button>
+        </div>
+
+        <div class="shortcut-guide">
+          <span><kbd>←↑↓→</kbd> 이동</span>
+          <span><kbd>Space</kbd> 발음</span>
+          <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 체크</span>
+          <span><kbd>H</kbd>/<kbd>K</kbd>/<kbd>V</kbd> 탭</span>
+        </div>
+      </section>
+
+      <!-- [1-B] 기초 단어 모드일 때 보이는 단어 상세 & 예문 카드 -->
+      <section class="detail-card hidden" id="wordDetailCard">
+        <div class="word-detail-top">
+          <div>
+            <div id="wordDetailReading" class="word-reading-hint">おはようございます</div>
+            <div id="wordDetailMain" class="word-main-text">おはようございます</div>
+            <div id="wordDetailPron" class="word-pron-text">ohayou gozaimasu (오하요- 고자이마스)</div>
+          </div>
+          <div class="word-meaning-badge" id="wordDetailMeaning">안녕하세요 (아침 인사)</div>
+        </div>
+
+        <!-- 예문 및 해석 박스 -->
+        <div class="word-example-box">
+          <div class="word-example-jp" id="wordExampleJp">おはようございます、先生。</div>
+          <div class="word-example-ko" id="wordExampleKo">안녕하세요, 선생님.</div>
+        </div>
+
+        <!-- 단어 발음 / 예문 발음 듣기 버튼 2종 -->
+        <div class="word-audio-actions">
+          <button id="wordSpeakBtn" class="replay-btn">🔊 단어 발음 <kbd>Space</kbd></button>
+          <button id="wordExampleSpeakBtn" class="fc-speak-btn">🗣️ 예문 듣기 <kbd>R</kbd></button>
+        </div>
+
+        <div class="score-buttons">
+          <button class="score-btn score-0" data-score="0"><kbd>1</kbd> 미학습</button>
+          <button class="score-btn score-1" data-score="1"><kbd>2</kbd> 헷갈림</button>
+          <button class="score-btn score-2" data-score="2"><kbd>3</kbd> 마스터 완료</button>
+        </div>
+      </section>
+
+      <!-- [1-C] 50음도 표 영역 (문자 모드에서 표시) -->
+      <main id="kanaChartSection" class="chart-section">
+        <div id="columnHeaders" class="column-headers"></div>
+        <div id="kanaGrid" class="kana-grid"></div>
+      </main>
+
+      <!-- [1-D] 기초 단어 25개 목록 영역 (단어 모드에서 표시) -->
+      <main id="wordListSection" class="word-list-section hidden"></main>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- [화면 2] 3D 플래시카드 학습 뷰 (문자 & 기초단어 공용)        -->
+    <!-- ============================================================ -->
+    <div id="flashcardView" class="hidden">
+      <!-- 상단 필터, 후리가나(읽기) 토글 및 셔플 도구 바 -->
+      <section class="fc-toolbar">
+        <div class="fc-filter-group">
+          <button id="fcFilterAll" class="fc-filter-btn active" data-filter="all">전체 카드</button>
+          <button id="fcFilterReview" class="fc-filter-btn" data-filter="review">복습 필요만</button>
+        </div>
+        <div class="fc-right-tools">
+          <!-- 단어 모드일 때만 나타나는 읽기 힌트(후리가나) 표시/숨김 버튼 -->
+          <button id="fcToggleReadingBtn" class="fc-shuffle-btn hidden" title="앞면 읽기 힌트 켜기/끄기">👁️ 읽기 힌트</button>
+          <button id="fcShuffleBtn" class="fc-shuffle-btn" title="카드 순서 무작위 섞기">🔀 섞기</button>
+        </div>
+      </section>
+
+      <!-- 복습할 카드가 없을 때 보여주는 완료 안내 화면 -->
+      <section id="fcEmptyState" class="fc-empty-box hidden">
+        <div class="fc-empty-icon">🎉</div>
+        <h3>이 분류의 모든 항목을 마스터했습니다!</h3>
+        <p>헷갈리거나 미학습인 항목이 하나도 없습니다.</p>
+        <button id="fcShowAllBtn" class="replay-btn">전체 카드로 다시 복습하기</button>
+      </section>
+
+      <!-- 실제 플래시카드 학습 영역 -->
+      <section id="fcStudyArea">
+        <div class="fc-status-row">
+          <span id="fcCounter" class="fc-counter">1 / 46</span>
+          <span id="fcStatusBadge" class="fc-status-badge status-0">미학습</span>
+        </div>
+
+        <div class="flashcard-scene">
+          <div id="flashcardEl" class="flashcard">
+            <!-- 카드 앞면 -->
+            <div class="flashcard-face flashcard-front">
+              <span class="face-label">FRONT · 클릭해서 뒤집기</span>
+              <div class="fc-front-center">
+                <div id="fcFrontSub" class="fc-front-sub hidden">みず</div>
+                <div id="fcFrontChar" class="fc-front-char">あ</div>
+              </div>
+              <button id="fcFrontSpeakBtn" class="fc-speak-btn" type="button">
+                🔊 발음 듣기 <kbd>R</kbd>
+              </button>
+            </div>
+
+            <!-- 카드 뒷면 -->
+            <div class="flashcard-face flashcard-back">
+              <span class="face-label">BACK · 정답 및 설명</span>
+              <div class="fc-back-header">
+                <span id="fcBackChar" class="fc-back-char">あ</span>
+                <span id="fcBackReading" class="fc-back-reading">a (아)</span>
+              </div>
+              <p id="fcBackTip" class="fc-back-tip">암기 팁 또는 예문이 여기에 표시됩니다.</p>
+              <button id="fcBackSpeakBtn" class="fc-speak-btn" type="button">
+                🔊 발음 / 예문 듣기 <kbd>R</kbd>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="fc-nav-row">
+          <button id="fcPrevBtn" class="fc-nav-btn">◀ 이전 카드</button>
+          <span class="fc-flip-hint"><kbd>Space</kbd> 카드 뒤집기</span>
+          <button id="fcNextBtn" class="fc-nav-btn">다음 카드 ▶</button>
+        </div>
+
+        <div class="fc-eval-box">
+          <p class="fc-eval-title">암기 상태를 선택하면 다음 카드로 넘어갑니다</p>
+          <div class="score-buttons">
+            <button class="fc-score-btn score-0" data-score="0"><kbd>1</kbd> 다시 보기</button>
+            <button class="fc-score-btn score-1" data-score="1"><kbd>2</kbd> 조금 헷갈림</button>
+            <button class="fc-score-btn score-2" data-score="2"><kbd>3</kbd> 완벽히 외움</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- [화면 3] 4지선다 미니 퀴즈 & 오답 노트 뷰 (문자 & 단어 공용)-->
+    <!-- ============================================================ -->
+    <div id="quizView" class="hidden">
+
+      <!-- [3-1] 퀴즈 대기(설정) 및 오답 노트 목록 화면 -->
+      <section id="quizSetupPanel">
+        <div class="quiz-setup-card">
+          <h2 class="quiz-section-title">🎯 4지선다 스피드 퀴즈</h2>
+          <p id="quizTargetDesc" class="quiz-target-desc">
+            현재 범위: <strong>히라가나 · 청음 (46자)</strong>
+          </p>
+
+          <!-- 출제 유형 선택 버튼 3종 (문자/단어 모드에 따라 라벨 자동 변경) -->
+          <div class="quiz-type-group">
+            <button id="qTypeBtn1" class="quiz-type-btn active" data-qtype="forward">글자 → 발음</button>
+            <button id="qTypeBtn2" class="quiz-type-btn" data-qtype="reverse">소리 → 글자</button>
+            <button id="qTypeBtn3" class="quiz-type-btn" data-qtype="mixed">혼합 출제</button>
+          </div>
+
+          <div class="quiz-start-actions">
+            <button id="startNormalQuizBtn" class="quiz-primary-btn">
+              🚀 10문제 퀴즈 시작하기
+            </button>
+            <button id="startWrongQuizBtn" class="quiz-wrong-btn" disabled>
+              📕 오답 집중 복습 시작 (0개)
+            </button>
+          </div>
+        </div>
+
+        <!-- 자동 누적 오답 노트 영역 -->
+        <div class="wrong-note-card">
+          <div class="wrong-note-header">
+            <h3>📕 나의 오답 노트 <span id="wrongTotalCount" class="wrong-count-pill">0</span></h3>
+            <button id="clearWrongNotesBtn" class="text-btn hidden">오답 전체 비우기</button>
+          </div>
+          <p class="wrong-note-sub">
+            퀴즈에서 틀린 글자나 단어가 자동 기록됩니다. 오답 복습에서 맞히면 자동 졸업합니다!
+          </p>
+
+          <div id="wrongEmptyMsg" class="wrong-empty-msg">
+            아직 기록된 오답이 없습니다. 퀴즈를 풀며 실력을 점검해 보세요!
+          </div>
+
+          <div id="wrongListGrid" class="wrong-list-grid"></div>
+        </div>
+      </section>
+
+      <!-- [3-2] 퀴즈 진행 화면 -->
+      <section id="quizPlayPanel" class="hidden">
+        <div class="quiz-play-header">
+          <span id="quizModeBadge" class="quiz-mode-badge">일반 퀴즈</span>
+          <span id="quizProgressLabel" class="quiz-progress-label">문제 1 / 10</span>
+          <button id="quitQuizBtn" class="text-btn">그만하기</button>
+        </div>
+
+        <div class="quiz-progress-track">
+          <div id="quizProgressFill" class="quiz-progress-fill" style="width: 10%;"></div>
+        </div>
+
+        <div class="quiz-question-box">
+          <span id="quizPromptType" class="face-label">알맞은 정답을 고르세요</span>
+          <div id="quizQuestionSub" class="quiz-question-sub hidden"></div>
+          <div id="quizQuestionMain" class="quiz-question-main">あ</div>
+          <button id="quizSpeakBtn" class="fc-speak-btn" type="button">
+            🔊 발음 듣기 <kbd>R</kbd>
+          </button>
+        </div>
+
+        <div id="quizOptionsGrid" class="quiz-options-grid"></div>
+
+        <div id="quizFeedbackBox" class="quiz-feedback-box hidden">
+          <div id="quizFeedbackTitle" class="quiz-feedback-title">⭕ 정답입니다!</div>
+          <p id="quizFeedbackTip" class="quiz-feedback-tip"></p>
+          <button id="quizNextBtn" class="quiz-primary-btn">다음 문제 ▶ <kbd>Space</kbd></button>
+        </div>
+      </section>
+
+      <!-- [3-3] 퀴즈 최종 결과 화면 -->
+      <section id="quizResultPanel" class="hidden">
+        <div class="quiz-result-card">
+          <div id="quizResultEmoji" class="result-emoji">🏆</div>
+          <h2 id="quizResultScore" class="result-score">10 / 10문제 정답 (100점)</h2>
+          <p id="quizResultMessage" class="result-message">완벽합니다! 모든 문제를 정확히 맞혔습니다.</p>
+
+          <div id="quizSessionMissedBox" class="session-missed-box hidden">
+            <h4>이번 퀴즈에서 틀린 항목 (오답 노트에 자동 저장됨)</h4>
+            <div id="quizSessionMissedList" class="session-missed-list"></div>
+          </div>
+
+          <div class="result-actions">
+            <button id="retryQuizBtn" class="quiz-primary-btn">🔄 새 퀴즈 다시 풀기</button>
+            <button id="reviewMissedNowBtn" class="quiz-wrong-btn hidden">📕 틀린 문제 바로 복습하기</button>
+            <button id="backToQuizHomeBtn" class="fc-nav-btn">📋 퀴즈 홈 · 오답 노트로</button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- 5. 하단 고정 탭 내비게이션 -->
+    <nav class="bottom-nav">
+      <button id="navChartBtn" class="nav-item active" data-tab="chart">문자 차트</button>
+      <button class="nav-item" data-tab="flashcard">플래시카드</button>
+      <button class="nav-item" data-tab="quiz">
+        미니 퀴즈 <span id="navWrongBadge" class="nav-badge hidden">0</span>
+      </button>
+    </nav>
+
+  </div>
+
+  <!-- 문자 데이터(data.js) -> 단어 데이터(words_data.js) -> 동작 코드(app.js) 순서로 실행 -->
+  <script src="data.js"></script>
+  <script src="words_data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
