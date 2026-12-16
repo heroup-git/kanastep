@@ -1,69 +1,98 @@
 /**
  * ============================================================
- * 카나스텝 (KanaStep) v4.0 핵심 동작 코드
- * - 히라가나 / 가타카나(208자) + 입문 필수 기초 단어(100단어) 통합 지원
- * - [화면 1] 문자 차트 & 단어장 목록 (단어·예문 원어민 발음 재생)
- * - [화면 2] 3D 플립 플래시카드 (단어 읽기 힌트 토글, 복습 필터, 셔플)
- * - [화면 3] 4지선다 미니 퀴즈 & 자동 오답 노트
+ * 카나스텝 (KanaStep) v2.1 핵심 동작 코드
+ * - [신규 1] n5_data.js(25개) + n5_vocab_extra.js(75개) = N5 어휘 100개 통합 및 품사별 필터
+ * - [신규 2] 홈 대시보드 (2027 JLPT D-Day, 연속 학습일 Streak, 오늘 목표, 영역별 통합 진도)
+ * - [기존 유지] v1 입문(문자·기초단어) + v2 N5(문법·어휘·어순 조립) + SRS + 플래시카드 + 퀴즈
  * ============================================================
  */
 
-// 1. 브라우저 내장 저장소(LocalStorage) 저장 키 이름
+// 0. 기존 N5 어휘 25개와 새로 추가한 75개를 합쳐 총 100개 어휘로 자동 병합
+if (typeof N5_VOCAB_EXTRA !== "undefined" && typeof N5_CATALOG !== "undefined") {
+  N5_CATALOG.n5_vocab.items = [...N5_VOCAB_DATA, ...N5_VOCAB_EXTRA];
+}
+
+// 1. 브라우저 내장 저장소(LocalStorage: 브라우저 안의 영구 수첩) 키 이름
 const STORAGE_KEY = "kanastep_progress_v1";
 const WRONG_STORAGE_KEY = "kanastep_wrong_notes_v1";
+const STATS_STORAGE_KEY = "kanastep_stats_v2";
 
-// 2. 공통 상태 변수들
-let progressMap = loadJsonFromStorage(STORAGE_KEY);
-let wrongNotesMap = loadJsonFromStorage(WRONG_STORAGE_KEY);
-let currentView = "chart";        // 현재 하단 탭 ("chart", "flashcard", "quiz")
-let currentScript = "hiragana";   // 현재 1차 탭 ("hiragana", "katakana", "words")
-let currentCategory = "seion";    // 현재 2차 탭 (문자: seion/dakuon/yoon, 단어: greetings/numbers/daily_nouns/people_nature)
+// 2. 앱 상태 변수들
+let progressMap = loadJsonFromStorage(STORAGE_KEY, {});
+let wrongNotesMap = loadJsonFromStorage(WRONG_STORAGE_KEY, {});
+let studyStats = loadJsonFromStorage(STATS_STORAGE_KEY, {
+  streakDays: 0,
+  lastStudyDate: null,
+  todayCount: 0,
+  dailyGoal: 20,
+  examDate: "2027-07-04",
+  examLabel: "2027년 1회차 JLPT N5 (예상)"
+});
+
+let currentLevel = "v2";          // 최상위 레벨 ("v1": 입문, "v2": JLPT N5)
+let currentView = "home";         // 하단 탭 ("home", "chart", "flashcard", "quiz")
+let currentScript = "n5_vocab";   // 1차 탭
+let currentCategory = "all";      // 2차 탭
 let speechRate = 1.0;             // 발음 속도 (1.0: 보통, 0.7: 천천히)
+let selectedIndexMap = {};        // 탭별 마지막 선택 항목 번호
 
-// 각 탭 조합별로 마지막에 선택한 항목 번호 기억
-let selectedIndexMap = {
-  hiragana_seion: 0,
-  hiragana_dakuon: 0,
-  hiragana_yoon: 0,
-  katakana_seion: 0,
-  katakana_dakuon: 0,
-  katakana_yoon: 0,
-  words_greetings: 0,
-  words_numbers: 0,
-  words_daily_nouns: 0,
-  words_people_nature: 0
-};
+// [N5 어순 조립 상태]
+let builderState = { index: 0, shuffledChunks: [], selectedIndices: [], checked: false };
 
-// [플래시카드용 상태]
+// [플래시카드 상태]
 let fcDeck = [];
 let fcIndex = 0;
 let fcIsFlipped = false;
 let fcFilterMode = "all";
-let fcShowWordReading = true; // 단어 플래시카드 앞면에서 히라가나 읽기 힌트 표시 여부
+let fcShowWordReading = true;
 
-// [미니 퀴즈용 상태]
-let quizQuestionType = "forward"; // "forward"(글자->발음 / 단어->뜻), "reverse"(소리->글자 / 뜻·소리->단어), "mixed"
-let quizState = {
-  isPlaying: false,
-  isWrongMode: false,
-  questions: [],
-  currentIndex: 0,
-  correctCount: 0,
-  answered: false,
-  sessionMissed: []
-};
+// [4지선다 퀴즈 상태]
+let quizQuestionType = "forward";
+let quizState = { isPlaying: false, isWrongMode: false, questions: [], currentIndex: 0, correctCount: 0, answered: false, sessionMissed: [] };
 
 // 3. HTML 화면 요소 연결
+const versionBadge = document.getElementById("versionBadge");
+const studyHeaderControls = document.getElementById("studyHeaderControls");
+const speedControlBar = document.getElementById("speedControlBar");
+const levelV1Btn = document.getElementById("levelV1Btn");
+const levelV2Btn = document.getElementById("levelV2Btn");
+const dueReviewBanner = document.getElementById("dueReviewBanner");
+const dueReviewCountText = document.getElementById("dueReviewCountText");
+const startDueReviewBtn = document.getElementById("startDueReviewBtn");
+const scriptTabsContainer = document.getElementById("scriptTabsContainer");
 const categoryTabsContainer = document.getElementById("categoryTabs");
+
+// 4개 메인 화면 뷰
+const homeView = document.getElementById("homeView");
 const chartView = document.getElementById("chartView");
 const flashcardView = document.getElementById("flashcardView");
 const quizView = document.getElementById("quizView");
 
+// 홈 대시보드 요소 연결
+const ddayTitle = document.getElementById("ddayTitle");
+const ddayNumber = document.getElementById("ddayNumber");
+const examDateInput = document.getElementById("examDateInput");
+const homeStreakDays = document.getElementById("homeStreakDays");
+const homeStreakSub = document.getElementById("homeStreakSub");
+const homeTodayCount = document.getElementById("homeTodayCount");
+const homeDailyGoal = document.getElementById("homeDailyGoal");
+const homeGoalFill = document.getElementById("homeGoalFill");
+const changeGoalBtn = document.getElementById("changeGoalBtn");
+const homeCtaTitle = document.getElementById("homeCtaTitle");
+const homeCtaSub = document.getElementById("homeCtaSub");
+const homeStartReviewBtn = document.getElementById("homeStartReviewBtn");
+const homeStartWrongBtn = document.getElementById("homeStartWrongBtn");
+const homeV2TotalPct = document.getElementById("homeV2TotalPct");
+const homeV2Cards = document.getElementById("homeV2Cards");
+const homeV1TotalPct = document.getElementById("homeV1TotalPct");
+const homeV1Cards = document.getElementById("homeV1Cards");
+
+// 학습실 요소 연결
 const kanaDetailCard = document.getElementById("kanaDetailCard");
 const wordDetailCard = document.getElementById("wordDetailCard");
+const builderStageCard = document.getElementById("builderStageCard");
 const kanaChartSection = document.getElementById("kanaChartSection");
 const wordListSection = document.getElementById("wordListSection");
-
 const columnHeaders = document.getElementById("columnHeaders");
 const kanaGrid = document.getElementById("kanaGrid");
 const detailChar = document.getElementById("detailChar");
@@ -71,28 +100,43 @@ const detailReading = document.getElementById("detailReading");
 const detailTip = document.getElementById("detailTip");
 const replayBtn = document.getElementById("replayBtn");
 
-// 단어 상세 카드 요소 연결
+const wordDetailTag = document.getElementById("wordDetailTag");
+const wordSrsBadge = document.getElementById("wordSrsBadge");
 const wordDetailReading = document.getElementById("wordDetailReading");
 const wordDetailMain = document.getElementById("wordDetailMain");
 const wordDetailPron = document.getElementById("wordDetailPron");
 const wordDetailMeaning = document.getElementById("wordDetailMeaning");
+const grammarTipBox = document.getElementById("grammarTipBox");
 const wordExampleJp = document.getElementById("wordExampleJp");
 const wordExampleKo = document.getElementById("wordExampleKo");
 const wordSpeakBtn = document.getElementById("wordSpeakBtn");
 const wordExampleSpeakBtn = document.getElementById("wordExampleSpeakBtn");
 
+const builderCounter = document.getElementById("builderCounter");
+const builderSrsBadge = document.getElementById("builderSrsBadge");
+const builderKoPrompt = document.getElementById("builderKoPrompt");
+const builderAnswerSlots = document.getElementById("builderAnswerSlots");
+const builderWordBank = document.getElementById("builderWordBank");
+const builderCheckBtn = document.getElementById("builderCheckBtn");
+const builderClearBtn = document.getElementById("builderClearBtn");
+const builderSpeakBtn = document.getElementById("builderSpeakBtn");
+const builderFeedback = document.getElementById("builderFeedback");
+const builderPrevBtn = document.getElementById("builderPrevBtn");
+const builderNextBtn = document.getElementById("builderNextBtn");
+
 const progressLabel = document.getElementById("progressLabel");
 const progressText = document.getElementById("progressText");
 const progressFill = document.getElementById("progressFill");
 const resetBtn = document.getElementById("resetBtn");
-const navChartBtn = document.getElementById("navChartBtn");
 const navWrongBadge = document.getElementById("navWrongBadge");
 
 // 플래시카드 요소 연결
 const fcToggleReadingBtn = document.getElementById("fcToggleReadingBtn");
 const fcEmptyState = document.getElementById("fcEmptyState");
+const fcEmptyTitle = document.getElementById("fcEmptyTitle");
 const fcStudyArea = document.getElementById("fcStudyArea");
 const fcCounter = document.getElementById("fcCounter");
+const fcSrsText = document.getElementById("fcSrsText");
 const fcStatusBadge = document.getElementById("fcStatusBadge");
 const flashcardEl = document.getElementById("flashcardEl");
 const fcFrontSub = document.getElementById("fcFrontSub");
@@ -105,7 +149,7 @@ const fcBackSpeakBtn = document.getElementById("fcBackSpeakBtn");
 const fcPrevBtn = document.getElementById("fcPrevBtn");
 const fcNextBtn = document.getElementById("fcNextBtn");
 
-// 퀴즈 및 오답 노트 요소 연결
+// 퀴즈 & 오답 노트 요소 연결
 const quizSetupPanel = document.getElementById("quizSetupPanel");
 const quizPlayPanel = document.getElementById("quizPlayPanel");
 const quizResultPanel = document.getElementById("quizResultPanel");
@@ -141,44 +185,54 @@ const reviewMissedNowBtn = document.getElementById("reviewMissedNowBtn");
 
 /**
  * ============================================================
- * [공통 도우미 함수] 데이터 조회, 저장, 음성 재생, 진도 계산
+ * [공통 도우미 함수] 날짜 계산, 연속 학습일(Streak), SRS, 음성 재생
  * ============================================================
  */
 
-function isWordMode() {
-  return currentScript === "words";
+function loadJsonFromStorage(key, fallbackObj) {
+  const saved = localStorage.getItem(key);
+  return saved ? { ...fallbackObj, ...JSON.parse(saved) } : { ...fallbackObj };
 }
 
-function getScriptLabel() {
-  if (currentScript === "hiragana") return "히라가나";
-  if (currentScript === "katakana") return "가타카나";
-  return "기초 단어";
+function saveStudyStats() {
+  localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(studyStats));
 }
 
-function getCurrentCategoryData() {
-  if (isWordMode()) {
-    return WORDS_CATALOG[currentCategory];
-  }
-  return KANA_CATALOG[currentScript].categories[currentCategory];
+// 오늘 날짜를 "YYYY-MM-DD" 형식 문자열로 반환 (예: "2026-12-16")
+function getLocalDateStr(dateObj = new Date()) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const d = String(dateObj.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
-function getTabKey() {
-  return `${currentScript}_${currentCategory}`;
-}
-
-function getSelectedItem() {
-  const items = getCurrentCategoryData().items;
-  const currentIndex = selectedIndexMap[getTabKey()] || 0;
-  return items[currentIndex];
+// 어제 날짜 문자열 반환 (연속 학습일 계산용)
+function getYesterdayDateStr() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return getLocalDateStr(d);
 }
 
 /**
- * 항목(문자 또는 단어)에서 원어민 음성으로 읽을 일본어 텍스트 추출
- * - 단어의 경우 한자 오독을 막기 위해 히라가나 읽기(reading)를 우선 사용합니다.
+ * 학습 활동 1회 기록 함수 (평가 버튼·퀴즈·어순 조립 완료 시 자동 호출)
+ * - 어제 공부했으면 연속 학습일 +1, 오늘 이미 공부했으면 오늘 학습 횟수만 +1
  */
-function getSpeakableText(item) {
-  if (!item) return "";
-  return item.reading ? item.reading : item.char;
+function recordDailyActivity() {
+  const today = getLocalDateStr();
+  const yesterday = getYesterdayDateStr();
+
+  if (studyStats.lastStudyDate === today) {
+    studyStats.todayCount += 1;
+  } else if (studyStats.lastStudyDate === yesterday) {
+    studyStats.streakDays = (studyStats.streakDays || 0) + 1;
+    studyStats.todayCount = 1;
+    studyStats.lastStudyDate = today;
+  } else {
+    studyStats.streakDays = 1;
+    studyStats.todayCount = 1;
+    studyStats.lastStudyDate = today;
+  }
+  saveStudyStats();
 }
 
 function shuffleArray(array) {
@@ -190,21 +244,104 @@ function shuffleArray(array) {
   return copy;
 }
 
-function loadJsonFromStorage(key) {
-  const saved = localStorage.getItem(key);
-  return saved ? JSON.parse(saved) : {};
-}
-
+// 간격 반복(SRS) 저장 함수
 function saveProgress(itemId, score) {
+  const now = Date.now();
+  const prev = progressMap[itemId];
+  const prevStep = prev && prev.srsStep ? prev.srsStep : 0;
+
+  let nextStep = 0;
+  let nextReviewAt = now;
+
+  if (score === 1) {
+    nextStep = 1;
+    nextReviewAt = now + 12 * 60 * 60 * 1000;
+  } else if (score === 2) {
+    nextStep = Math.min(prevStep + 1, 4);
+    const intervalDays = [1, 1, 3, 7, 14][nextStep];
+    nextReviewAt = now + intervalDays * 24 * 60 * 60 * 1000;
+  }
+
   progressMap[itemId] = {
-    level: isWordMode() ? "v2" : "v1",
+    level: currentLevel,
     script: currentScript,
     category: currentCategory,
     id: itemId,
     score: score,
-    updatedAt: Date.now()
+    srsStep: nextStep,
+    nextReviewAt: nextReviewAt,
+    updatedAt: now
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(progressMap));
+  recordDailyActivity();
+  updateDueBannerUI();
+}
+
+function isItemDueForReview(itemId) {
+  const rec = progressMap[itemId];
+  if (!rec || rec.score === 0) return false;
+  if (!rec.nextReviewAt) return rec.score === 1;
+  return Date.now() >= rec.nextReviewAt;
+}
+
+function getSrsStatusText(itemId) {
+  const rec = progressMap[itemId];
+  if (!rec || rec.score === 0) return "미학습 · 즉시 복습";
+  const now = Date.now();
+  if (!rec.nextReviewAt || now >= rec.nextReviewAt) return "⏰ 복습 도래!";
+
+  const diffHours = Math.round((rec.nextReviewAt - now) / (1000 * 60 * 60));
+  if (diffHours < 24) return `${diffHours}시간 후 복습`;
+  return `${Math.round(diffHours / 24)}일 후 복습`;
+}
+
+// 현재 레벨·탭·품사 필터에 맞는 항목 목록 추출
+function getCurrentItemsList() {
+  if (currentLevel === "v1") {
+    if (currentScript === "words") return WORDS_CATALOG[currentCategory].items;
+    return KANA_CATALOG[currentScript].categories[currentCategory].items.filter((i) => i.char !== null);
+  }
+
+  const rawItems = N5_CATALOG[currentScript].items;
+  if (currentCategory === "due") {
+    return rawItems.filter((i) => isItemDueForReview(i.id));
+  }
+  if (currentScript === "n5_vocab") {
+    if (currentCategory === "noun") return rawItems.filter((i) => i.pos === "명사");
+    if (currentCategory === "verb") return rawItems.filter((i) => i.pos === "동사");
+    if (currentCategory === "adj_adv") return rawItems.filter((i) => ["い형용사", "な형용사", "부사"].includes(i.pos));
+  }
+  return rawItems;
+}
+
+function getCurrentScriptLabel() {
+  const labels = {
+    hiragana: "히라가나",
+    katakana: "가타카나",
+    words: "기초 단어",
+    n5_grammar: "N5 핵심 문법",
+    n5_vocab: "N5 어휘·한자",
+    n5_builder: "N5 어순 조립"
+  };
+  return labels[currentScript] || "";
+}
+
+function getTabKey() {
+  return `${currentLevel}_${currentScript}_${currentCategory}`;
+}
+
+function getSelectedItem() {
+  const items = getCurrentItemsList();
+  const idx = selectedIndexMap[getTabKey()] || 0;
+  return items[idx] || items[0];
+}
+
+function getSpeakableText(item) {
+  if (!item) return "";
+  if (item.chunks) return item.reading;
+  if (item.pattern) return item.exampleReading || item.example;
+  if (item.reading) return item.reading;
+  return item.char || "";
 }
 
 function saveWrongNotes() {
@@ -219,11 +356,7 @@ function updateWrongBadgeUI() {
 }
 
 function speakJapanese(text) {
-  if (!("speechSynthesis" in window)) {
-    alert("현재 브라우저에서는 음성 재생 기능을 지원하지 않습니다.");
-    return;
-  }
-
+  if (!("speechSynthesis" in window) || !text) return;
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "ja-JP";
@@ -232,135 +365,329 @@ function speakJapanese(text) {
 }
 
 /**
- * 상단 2차 세부 분류 탭 버튼(청음/탁음/요음 또는 인사/숫자/사물/형용사) 동적 생성
+ * ============================================================
+ * [화면 0] 홈 대시보드 렌더링 (D-Day · Streak · 통합 진도 카드)
+ * ============================================================
  */
-function renderCategoryTabs() {
-  if (isWordMode()) {
-    categoryTabsContainer.classList.add("four-cols");
-    const categories = [
-      { key: "greetings", label: "인사·표현", count: 25 },
-      { key: "numbers", label: "숫자·시간", count: 25 },
-      { key: "daily_nouns", label: "음식·사물", count: 25 },
-      { key: "people_nature", label: "사람·형용사", count: 25 }
-    ];
-    categoryTabsContainer.innerHTML = categories
-      .map(
-        (cat) => `
-        <button class="category-tab ${currentCategory === cat.key ? "active" : ""}" data-category="${cat.key}">
-          ${cat.label} <span class="tab-count">(${cat.count})</span>
-        </button>`
-      )
-      .join("");
+
+// 6개 영역 전체 데이터를 홈 대시보드 통계용으로 정리해 반환
+function getDashboardSectionsData() {
+  const allHiragana = [...HIRAGANA_SEION, ...HIRAGANA_DAKUON, ...HIRAGANA_YOON].filter((i) => i.char !== null);
+  const allKatakana = [...KATAKANA_SEION, ...KATAKANA_DAKUON, ...KATAKANA_YOON].filter((i) => i.char !== null);
+  const allBasicWords = [...WORDS_GREETINGS, ...WORDS_NUMBERS, ...WORDS_DAILY_NOUNS, ...WORDS_PEOPLE_NATURE];
+
+  return {
+    v2: [
+      { level: "v2", script: "n5_vocab", name: "N5 빈출 어휘·한자", items: N5_CATALOG.n5_vocab.items, unit: "개" },
+      { level: "v2", script: "n5_grammar", name: "N5 핵심 문법 패턴", items: N5_CATALOG.n5_grammar.items, unit: "개" },
+      { level: "v2", script: "n5_builder", name: "N5 문장 어순 조립", items: N5_CATALOG.n5_builder.items, unit: "문항" }
+    ],
+    v1: [
+      { level: "v1", script: "hiragana", name: "히라가나 (청음·탁음·요음)", items: allHiragana, unit: "자" },
+      { level: "v1", script: "katakana", name: "가타카나 (청음·탁음·요음)", items: allKatakana, unit: "자" },
+      { level: "v1", script: "words", name: "입문 필수 기초 단어", items: allBasicWords, unit: "개" }
+    ]
+  };
+}
+
+function renderHomeDashboard() {
+  // 1) 2027 JLPT D-Day 계산
+  const targetStr = studyStats.examDate || "2027-07-04";
+  const [ty, tm, td] = targetStr.split("-").map(Number);
+  const targetDate = new Date(ty, tm - 1, td);
+  const todayObj = new Date();
+  const todayMidnight = new Date(todayObj.getFullYear(), todayObj.getMonth(), todayObj.getDate());
+  const diffDays = Math.ceil((targetDate - todayMidnight) / (1000 * 60 * 60 * 24));
+
+  ddayTitle.textContent = studyStats.examLabel || `목표 시험일 (${targetStr})`;
+  examDateInput.value = targetStr;
+  ddayNumber.textContent = diffDays > 0 ? `D-${diffDays}` : diffDays === 0 ? "D-Day!" : `D+${Math.abs(diffDays)}`;
+
+  document.querySelectorAll(".dday-preset-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.date === targetStr);
+  });
+
+  // 2) 연속 학습일(Streak) 및 오늘 학습 목표 달성률 표시
+  const todayStr = getLocalDateStr();
+  const yesterdayStr = getYesterdayDateStr();
+  const activeStreak =
+    studyStats.lastStudyDate === todayStr || studyStats.lastStudyDate === yesterdayStr
+      ? studyStats.streakDays
+      : 0;
+  const todayDone = studyStats.lastStudyDate === todayStr ? studyStats.todayCount : 0;
+  const dailyGoal = studyStats.dailyGoal || 20;
+  const goalPct = Math.min(100, Math.round((todayDone / dailyGoal) * 100));
+
+  homeStreakDays.textContent = activeStreak;
+  homeStreakSub.textContent =
+    studyStats.lastStudyDate === todayStr
+      ? "오늘도 꾸준히 학습 중입니다!"
+      : activeStreak > 0
+      ? "오늘 공부하면 연속 기록이 이어져요!"
+      : "오늘 첫 학습을 시작해 보세요!";
+
+  homeTodayCount.textContent = todayDone;
+  homeDailyGoal.textContent = dailyGoal;
+  homeGoalFill.style.width = `${goalPct}%`;
+
+  // 3) 전체 SRS 복습 도래 항목 수 & 오답 노트 CTA 업데이트
+  const sections = getDashboardSectionsData();
+  const allSections = [...sections.v2, ...sections.v1];
+  let totalDueCount = 0;
+  allSections.forEach((sec) => {
+    totalDueCount += sec.items.filter((i) => isItemDueForReview(i.id)).length;
+  });
+
+  const wrongCount = Object.keys(wrongNotesMap).length;
+  homeStartWrongBtn.textContent = `📕 오답 노트 집중 복습 (${wrongCount}개)`;
+  homeStartWrongBtn.disabled = wrongCount === 0;
+
+  if (totalDueCount > 0) {
+    homeCtaTitle.textContent = `⏰ 복습 시기가 된 항목이 ${totalDueCount}개 있어요!`;
+    homeCtaSub.textContent = "기억이 흐려지기 전에 간격 반복(SRS) 플래시카드로 바로 복습하세요.";
+    homeStartReviewBtn.textContent = `🔥 오늘의 복습 시작하기 (${totalDueCount}개)`;
   } else {
-    categoryTabsContainer.classList.remove("four-cols");
-    const categories = [
-      { key: "seion", label: "청음", count: 46 },
-      { key: "dakuon", label: "탁음·반탁음", count: 25 },
-      { key: "yoon", label: "요음", count: 33 }
-    ];
-    categoryTabsContainer.innerHTML = categories
-      .map(
-        (cat) => `
-        <button class="category-tab ${currentCategory === cat.key ? "active" : ""}" data-category="${cat.key}">
-          ${cat.label} <span class="tab-count">(${cat.count})</span>
-        </button>`
-      )
-      .join("");
+    homeCtaTitle.textContent = "🎯 JLPT N5 공부를 이어서 진행해 볼까요?";
+    homeCtaSub.textContent = "N5 빈출 어휘 100개와 핵심 문법 15종, 어순 조립을 정복해 보세요.";
+    homeStartReviewBtn.textContent = "🚀 JLPT N5 학습 바로 시작하기";
   }
 
-  // 새로 만들어진 세부 분류 버튼에 클릭 이벤트 연결
+  // 4) v2 & v1 영역별 진도 카드 목록 그리기
+  renderSectionProgressCards(sections.v2, homeV2Cards, homeV2TotalPct);
+  renderSectionProgressCards(sections.v1, homeV1Cards, homeV1TotalPct);
+}
+
+function renderSectionProgressCards(sectionList, containerEl, totalPctEl) {
+  let groupTotal = 0;
+  let groupMastered = 0;
+  containerEl.innerHTML = "";
+
+  sectionList.forEach((sec) => {
+    const total = sec.items.length;
+    const mastered = sec.items.filter((i) => progressMap[i.id] && progressMap[i.id].score === 2).length;
+    const due = sec.items.filter((i) => isItemDueForReview(i.id)).length;
+    const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
+
+    groupTotal += total;
+    groupMastered += mastered;
+
+    const card = document.createElement("button");
+    card.className = "home-prog-card";
+    card.innerHTML = `
+      <div class="home-prog-top">
+        <span class="home-prog-name">
+          ${sec.name}
+          ${due > 0 ? `<span class="home-prog-due">복습 ${due}</span>` : ""}
+        </span>
+        <span class="home-prog-meta">${mastered} / ${total}${sec.unit} (${pct}%)</span>
+      </div>
+      <div class="progress-track" style="height: 8px;">
+        <div class="progress-fill" style="width: ${pct}%;"></div>
+      </div>
+    `;
+
+    // 진도 카드를 클릭하면 해당 레벨·영역의 학습실로 즉시 이동
+    card.addEventListener("click", () => {
+      currentLevel = sec.level;
+      currentScript = sec.script;
+      currentCategory = sec.level === "v1" ? (sec.script === "words" ? "greetings" : "seion") : "all";
+      renderTopNavigation();
+      updateProgressUI();
+      switchMainView("chart");
+    });
+
+    containerEl.appendChild(card);
+  });
+
+  const groupPct = groupTotal > 0 ? Math.round((groupMastered / groupTotal) * 100) : 0;
+  totalPctEl.textContent = `전체 ${groupPct}% 완료`;
+}
+
+/**
+ * ============================================================
+ * [상단 탭 & 진도율 UI 렌더링]
+ * ============================================================
+ */
+
+function updateDueBannerUI() {
+  const items = getCurrentItemsList();
+  const dueCount = items.filter((item) => isItemDueForReview(item.id)).length;
+  if (dueCount > 0) {
+    dueReviewCountText.textContent = `⏰ 복습 시기가 된 항목이 ${dueCount}개 있습니다.`;
+    dueReviewBanner.classList.remove("hidden");
+  } else {
+    dueReviewBanner.classList.add("hidden");
+  }
+}
+
+function renderTopNavigation() {
+  levelV1Btn.classList.toggle("active", currentLevel === "v1");
+  levelV2Btn.classList.toggle("active", currentLevel === "v2");
+
+  if (currentLevel === "v1") {
+    versionBadge.textContent = "v2.1 · 입문";
+    versionBadge.classList.add("v1-mode");
+    scriptTabsContainer.innerHTML = `
+      <button class="script-tab ${currentScript === "hiragana" ? "active" : ""}" data-script="hiragana">히라가나</button>
+      <button class="script-tab ${currentScript === "katakana" ? "active" : ""}" data-script="katakana">가타카나</button>
+      <button class="script-tab ${currentScript === "words" ? "active" : ""}" data-script="words">기초 단어 (100)</button>
+    `;
+  } else {
+    versionBadge.textContent = "v2.1 · JLPT N5";
+    versionBadge.classList.remove("v1-mode");
+    const vocabCount = N5_CATALOG.n5_vocab.items.length;
+    scriptTabsContainer.innerHTML = `
+      <button class="script-tab ${currentScript === "n5_vocab" ? "active" : ""}" data-script="n5_vocab">N5 어휘 (${vocabCount})</button>
+      <button class="script-tab ${currentScript === "n5_grammar" ? "active" : ""}" data-script="n5_grammar">N5 문법 (15)</button>
+      <button class="script-tab ${currentScript === "n5_builder" ? "active" : ""}" data-script="n5_builder">N5 어순 (15)</button>
+    `;
+  }
+
+  scriptTabsContainer.querySelectorAll(".script-tab").forEach((btn) => {
+    btn.addEventListener("click", () => switchScript(btn.dataset.script));
+  });
+  renderCategoryTabs();
+}
+
+function renderCategoryTabs() {
+  if (currentLevel === "v1") {
+    if (currentScript === "words") {
+      categoryTabsContainer.className = "category-tabs four-cols";
+      const cats = [
+        { key: "greetings", label: "인사·표현" },
+        { key: "numbers", label: "숫자·시간" },
+        { key: "daily_nouns", label: "음식·사물" },
+        { key: "people_nature", label: "사람·형용사" }
+      ];
+      categoryTabsContainer.innerHTML = cats
+        .map((c) => `<button class="category-tab ${currentCategory === c.key ? "active" : ""}" data-category="${c.key}">${c.label}</button>`)
+        .join("");
+    } else {
+      categoryTabsContainer.className = "category-tabs";
+      const cats = [
+        { key: "seion", label: "청음 (46)" },
+        { key: "dakuon", label: "탁음·반탁음 (25)" },
+        { key: "yoon", label: "요음 (33)" }
+      ];
+      categoryTabsContainer.innerHTML = cats
+        .map((c) => `<button class="category-tab ${currentCategory === c.key ? "active" : ""}" data-category="${c.key}">${c.label}</button>`)
+        .join("");
+    }
+  } else if (currentScript === "n5_vocab") {
+    // N5 어휘 100개 전용 품사별 세부 필터 탭
+    categoryTabsContainer.className = "category-tabs wrap-tabs";
+    const allItems = N5_CATALOG.n5_vocab.items;
+    const nounCnt = allItems.filter((i) => i.pos === "명사").length;
+    const verbCnt = allItems.filter((i) => i.pos === "동사").length;
+    const adjCnt = allItems.filter((i) => ["い형용사", "な형용사", "부사"].includes(i.pos)).length;
+    const dueCnt = allItems.filter((i) => isItemDueForReview(i.id)).length;
+
+    const cats = [
+      { key: "all", label: `전체 (${allItems.length})` },
+      { key: "noun", label: `명사 (${nounCnt})` },
+      { key: "verb", label: `동사 (${verbCnt})` },
+      { key: "adj_adv", label: `형용사·부사 (${adjCnt})` },
+      { key: "due", label: `⏰ 복습 (${dueCnt})` }
+    ];
+    categoryTabsContainer.innerHTML = cats
+      .map((c) => `<button class="category-tab ${currentCategory === c.key ? "active" : ""}" data-category="${c.key}">${c.label}</button>`)
+      .join("");
+  } else {
+    categoryTabsContainer.className = "category-tabs two-cols";
+    const allCount = N5_CATALOG[currentScript].items.length;
+    const dueCount = N5_CATALOG[currentScript].items.filter((i) => isItemDueForReview(i.id)).length;
+    categoryTabsContainer.innerHTML = `
+      <button class="category-tab ${currentCategory === "all" ? "active" : ""}" data-category="all">전체 목록 (${allCount})</button>
+      <button class="category-tab ${currentCategory === "due" ? "active" : ""}" data-category="due">⏰ SRS 복습 (${dueCount})</button>
+    `;
+  }
+
   categoryTabsContainer.querySelectorAll(".category-tab").forEach((btn) => {
     btn.addEventListener("click", () => switchCategory(btn.dataset.category));
   });
 }
 
 function updateProgressUI() {
-  const categoryObj = getCurrentCategoryData();
-  const validItems = categoryObj.items.filter((item) => (isWordMode() ? item.word : item.char !== null));
-  const totalCount = validItems.length;
-  const masteredCount = validItems.filter((item) => {
-    return progressMap[item.id] && progressMap[item.id].score === 2;
-  }).length;
+  const baseItems =
+    currentLevel === "v1"
+      ? currentScript === "words"
+        ? WORDS_CATALOG[currentCategory].items
+        : KANA_CATALOG[currentScript].categories[currentCategory].items.filter((i) => i.char !== null)
+      : N5_CATALOG[currentScript].items;
 
-  const percent = Math.round((masteredCount / totalCount) * 100);
-  const unitText = isWordMode() ? "개" : "자";
+  const totalCount = baseItems.length;
+  const masteredCount = baseItems.filter((item) => progressMap[item.id] && progressMap[item.id].score === 2).length;
+  const percent = totalCount > 0 ? Math.round((masteredCount / totalCount) * 100) : 0;
 
-  progressLabel.textContent = `${getScriptLabel()} · ${categoryObj.label} 진도`;
-  progressText.textContent = `${masteredCount} / ${totalCount}${unitText} (${percent}%)`;
+  progressLabel.textContent = `${getCurrentScriptLabel()} 마스터 진도`;
+  progressText.textContent = `${masteredCount} / ${totalCount}개 (${percent}%)`;
   progressFill.style.width = `${percent}%`;
+  updateDueBannerUI();
 }
 
 /**
  * ============================================================
- * [화면 1 함수] 문자 차트 & 단어장 목록 렌더링 및 조작
+ * [화면 1] 학습실 (문자 차트 / 단어·문법장 / N5 어순 조립 무대)
  * ============================================================
  */
 
-function renderFirstTabContent() {
-  if (isWordMode()) {
-    kanaDetailCard.classList.add("hidden");
-    kanaChartSection.classList.add("hidden");
-    wordDetailCard.classList.remove("hidden");
-    wordListSection.classList.remove("hidden");
-    selectWordByIndex(selectedIndexMap[getTabKey()] || 0);
-  } else {
-    wordDetailCard.classList.add("hidden");
-    wordListSection.classList.add("hidden");
+function renderStudyRoom() {
+  kanaDetailCard.classList.add("hidden");
+  wordDetailCard.classList.add("hidden");
+  builderStageCard.classList.add("hidden");
+  kanaChartSection.classList.add("hidden");
+  wordListSection.classList.add("hidden");
+
+  if (currentLevel === "v1" && (currentScript === "hiragana" || currentScript === "katakana")) {
     kanaDetailCard.classList.remove("hidden");
     kanaChartSection.classList.remove("hidden");
     selectCharacterByIndex(selectedIndexMap[getTabKey()] || 0);
+  } else if (currentLevel === "v2" && currentScript === "n5_builder") {
+    builderStageCard.classList.remove("hidden");
+    loadBuilderPuzzle(builderState.index);
+  } else {
+    wordDetailCard.classList.remove("hidden");
+    wordListSection.classList.remove("hidden");
+    selectListItemByIndex(selectedIndexMap[getTabKey()] || 0);
   }
 }
 
-// [1-A] 문자 차트 렌더링
 function renderGrid() {
-  const categoryData = getCurrentCategoryData();
-  const columns = categoryData.columns;
-  const items = categoryData.items;
-  const colCount = columns.length;
+  const categoryData = KANA_CATALOG[currentScript].categories[currentCategory];
+  const colCount = categoryData.columns.length;
   const currentIndex = selectedIndexMap[getTabKey()] || 0;
 
   columnHeaders.style.gridTemplateColumns = `repeat(${colCount}, 1fr)`;
   kanaGrid.style.gridTemplateColumns = `repeat(${colCount}, 1fr)`;
-  columnHeaders.innerHTML = columns.map((colName) => `<div>${colName}</div>`).join("");
+  columnHeaders.innerHTML = categoryData.columns.map((c) => `<div>${c}</div>`).join("");
 
   kanaGrid.innerHTML = "";
-  items.forEach((item, index) => {
+  categoryData.items.forEach((item, index) => {
     if (!item.char) {
       const emptyDiv = document.createElement("div");
       emptyDiv.className = "kana-empty";
       kanaGrid.appendChild(emptyDiv);
       return;
     }
-
     const cell = document.createElement("button");
     cell.className = "kana-cell";
-
-    const record = progressMap[item.id];
-    const score = record ? record.score : 0;
+    const score = progressMap[item.id] ? progressMap[item.id].score : 0;
     if (score > 0) cell.classList.add(`status-${score}`);
     if (index === currentIndex) cell.classList.add("selected");
 
-    const charClass = item.char.length > 1 ? "kana-char yoon-text" : "kana-char";
     cell.innerHTML = `
-      <span class="${charClass}">${item.char}</span>
+      <span class="${item.char.length > 1 ? "kana-char yoon-text" : "kana-char"}">${item.char}</span>
       <span class="kana-romaji">${item.romaji}</span>
     `;
-
-    cell.addEventListener("click", () => {
-      selectCharacterByIndex(index);
-      speakJapanese(item.char);
-    });
-
+    cell.addEventListener("click", () => { selectCharacterByIndex(index); speakJapanese(item.char); });
     kanaGrid.appendChild(cell);
   });
 }
 
 function selectCharacterByIndex(index) {
-  const items = getCurrentCategoryData().items;
+  const items = KANA_CATALOG[currentScript].categories[currentCategory].items;
   const item = items[index];
   if (!item || !item.char) return;
-
   selectedIndexMap[getTabKey()] = index;
 
   detailChar.textContent = item.char;
@@ -368,116 +695,214 @@ function selectCharacterByIndex(index) {
   detailChar.classList.toggle("yoon-size", item.char.length > 1);
   detailReading.textContent = `${item.romaji} (${item.ko})`;
   detailTip.textContent = item.tip;
-
   syncScoreButtons(item.id);
   renderGrid();
 }
 
-// [1-B] 단어장 25개 목록 렌더링
-function renderWordList() {
-  const items = getCurrentCategoryData().items;
+function renderItemList() {
+  const items = getCurrentItemsList();
   const currentIndex = selectedIndexMap[getTabKey()] || 0;
+  if (items.length === 0) {
+    wordListSection.innerHTML = `<div class="wrong-empty-msg">현재 조건에 해당하는 항목이 없습니다. 상단에서 '전체' 탭을 눌러보세요!</div>`;
+    return;
+  }
 
   wordListSection.innerHTML = "";
   items.forEach((item, index) => {
     const row = document.createElement("button");
     row.className = "word-row-card";
-
-    const record = progressMap[item.id];
-    const score = record ? record.score : 0;
+    const score = progressMap[item.id] ? progressMap[item.id].score : 0;
     if (score > 0) row.classList.add(`status-${score}`);
     if (index === currentIndex) row.classList.add("selected");
 
+    const titleText = item.pattern || item.word;
+    const subText = item.pattern
+      ? `${item.example} · ${getSrsStatusText(item.id)}`
+      : `${item.reading} (${item.ko}) · ${getSrsStatusText(item.id)}`;
+
     row.innerHTML = `
       <div class="word-row-left">
-        <span class="word-row-jp">${item.word}</span>
-        <span class="word-row-sub">${item.reading} · ${item.ko}</span>
+        <span class="word-row-jp">${titleText}</span>
+        <span class="word-row-sub">${subText}</span>
       </div>
       <div class="word-row-right">${item.meaning}</div>
     `;
-
-    row.addEventListener("click", () => {
-      selectWordByIndex(index);
-      speakJapanese(getSpeakableText(item));
-    });
-
+    row.addEventListener("click", () => { selectListItemByIndex(index); speakJapanese(getSpeakableText(item)); });
     wordListSection.appendChild(row);
   });
 }
 
-function selectWordByIndex(index) {
-  const items = getCurrentCategoryData().items;
-  const item = items[index];
-  if (!item) return;
+function selectListItemByIndex(index) {
+  const items = getCurrentItemsList();
+  if (items.length === 0) { renderItemList(); return; }
+  const safeIndex = Math.min(index, items.length - 1);
+  const item = items[safeIndex];
+  selectedIndexMap[getTabKey()] = safeIndex;
 
-  selectedIndexMap[getTabKey()] = index;
+  wordSrsBadge.textContent = getSrsStatusText(item.id);
+  wordSrsBadge.classList.toggle("is-due", isItemDueForReview(item.id));
 
-  wordDetailReading.textContent = item.word !== item.reading ? item.reading : "히라가나/가타카나 표기";
-  wordDetailMain.textContent = item.word;
-  wordDetailPron.textContent = `${item.romaji} (${item.ko})`;
-  wordDetailMeaning.textContent = item.meaning;
+  if (item.pattern) {
+    wordDetailTag.textContent = "JLPT N5 문법";
+    wordDetailReading.textContent = "핵심 문형 패턴";
+    wordDetailMain.textContent = item.pattern;
+    wordDetailPron.textContent = "";
+    wordDetailMeaning.textContent = item.meaning;
+    grammarTipBox.textContent = `💡 시험 포인트: ${item.tip}`;
+    grammarTipBox.classList.remove("hidden");
+  } else {
+    wordDetailTag.textContent = item.pos ? `N5 ${item.pos}` : "기초 단어";
+    wordDetailReading.textContent = item.word !== item.reading ? item.reading : "가나 표기";
+    wordDetailMain.textContent = item.word;
+    wordDetailPron.textContent = `${item.romaji} (${item.ko})`;
+    wordDetailMeaning.textContent = item.meaning;
+    grammarTipBox.classList.add("hidden");
+  }
+
   wordExampleJp.textContent = item.example;
   wordExampleKo.textContent = item.exampleKo;
-
   syncScoreButtons(item.id);
-  renderWordList();
+  renderItemList();
 }
 
 function syncScoreButtons(itemId) {
   const currentScore = progressMap[itemId] ? progressMap[itemId].score : 0;
   document.querySelectorAll(".score-btn").forEach((btn) => {
-    const btnScore = Number(btn.dataset.score);
-    btn.classList.toggle("active", btnScore === currentScore);
+    btn.classList.toggle("active", Number(btn.dataset.score) === currentScore);
   });
 }
 
-function moveSelectionByStep(step) {
-  const items = getCurrentCategoryData().items;
-  let nextIndex = (selectedIndexMap[getTabKey()] || 0) + step;
-
-  if (isWordMode()) {
-    if (nextIndex >= 0 && nextIndex < items.length) {
-      selectWordByIndex(nextIndex);
-      speakJapanese(getSpeakableText(items[nextIndex]));
-    }
+// JLPT N5 어순 조립 훈련
+function loadBuilderPuzzle(index) {
+  const items = getCurrentItemsList();
+  if (items.length === 0) {
+    builderKoPrompt.textContent = "복습할 문장이 없습니다. 상단에서 '전체 목록'을 선택하세요.";
+    builderAnswerSlots.innerHTML = "";
+    builderWordBank.innerHTML = "";
+    builderFeedback.classList.add("hidden");
     return;
   }
 
-  while (nextIndex >= 0 && nextIndex < items.length) {
-    if (items[nextIndex] && items[nextIndex].char !== null) {
-      selectCharacterByIndex(nextIndex);
-      speakJapanese(items[nextIndex].char);
-      return;
-    }
-    nextIndex += step;
+  const safeIndex = ((index % items.length) + items.length) % items.length;
+  const puzzle = items[safeIndex];
+  let shuffled = shuffleArray(puzzle.chunks);
+  if (puzzle.chunks.length > 1 && shuffled.join("") === puzzle.chunks.join("")) {
+    shuffled = [...puzzle.chunks].reverse();
   }
+
+  builderState = { index: safeIndex, shuffledChunks: shuffled, selectedIndices: [], checked: false };
+  renderBuilderUI();
+}
+
+function renderBuilderUI() {
+  const items = getCurrentItemsList();
+  if (items.length === 0) return;
+  const puzzle = items[builderState.index];
+
+  builderCounter.textContent = `문장 ${builderState.index + 1} / ${items.length}`;
+  builderSrsBadge.textContent = getSrsStatusText(puzzle.id);
+  builderSrsBadge.classList.toggle("is-due", isItemDueForReview(puzzle.id));
+  builderKoPrompt.textContent = puzzle.ko;
+
+  builderAnswerSlots.innerHTML = "";
+  if (builderState.selectedIndices.length === 0) {
+    builderAnswerSlots.innerHTML = `<span style="font-size:0.8rem;color:#64748b;">아래 단어 조각을 순서대로 눌러 문장을 조립하세요</span>`;
+  } else {
+    builderState.selectedIndices.forEach((chunkIdx, slotPos) => {
+      const btn = document.createElement("button");
+      btn.className = "word-chip-btn in-slot";
+      btn.textContent = builderState.shuffledChunks[chunkIdx];
+      btn.disabled = builderState.checked;
+      btn.addEventListener("click", () => {
+        if (builderState.checked) return;
+        builderState.selectedIndices.splice(slotPos, 1);
+        renderBuilderUI();
+      });
+      builderAnswerSlots.appendChild(btn);
+    });
+  }
+
+  builderWordBank.innerHTML = "";
+  builderState.shuffledChunks.forEach((chunkText, chunkIdx) => {
+    const isUsed = builderState.selectedIndices.includes(chunkIdx);
+    const btn = document.createElement("button");
+    btn.className = "word-chip-btn";
+    btn.textContent = chunkText;
+    btn.disabled = isUsed || builderState.checked;
+    btn.addEventListener("click", () => {
+      if (isUsed || builderState.checked) return;
+      builderState.selectedIndices.push(chunkIdx);
+      renderBuilderUI();
+    });
+    builderWordBank.appendChild(btn);
+  });
+
+  if (!builderState.checked) builderFeedback.classList.add("hidden");
+}
+
+function checkBuilderAnswer() {
+  const items = getCurrentItemsList();
+  if (items.length === 0 || builderState.checked) return;
+  const puzzle = items[builderState.index];
+
+  if (builderState.selectedIndices.length < puzzle.chunks.length) {
+    alert("모든 단어 조각을 다 선택한 뒤 정답을 확인해 주세요!");
+    return;
+  }
+
+  builderState.checked = true;
+  const userSentence = builderState.selectedIndices.map((idx) => builderState.shuffledChunks[idx]).join("");
+  const correctSentence = puzzle.chunks.join("");
+  const isCorrect = userSentence === correctSentence;
+
+  speakJapanese(puzzle.reading);
+  builderFeedback.classList.remove("hidden", "is-correct", "is-wrong");
+
+  if (isCorrect) {
+    builderFeedback.classList.add("is-correct");
+    saveProgress(puzzle.id, 2);
+    builderFeedback.innerHTML = `<div class="quiz-feedback-title">⭕ 정확한 일본어 어순입니다!</div><p class="quiz-feedback-tip">${puzzle.tip}</p>`;
+  } else {
+    builderFeedback.classList.add("is-wrong");
+    saveProgress(puzzle.id, 1);
+    const existing = wrongNotesMap[puzzle.id];
+    wrongNotesMap[puzzle.id] = {
+      ...puzzle,
+      scriptLabel: "N5 어순 조립",
+      wrongCount: existing ? existing.wrongCount + 1 : 1,
+      updatedAt: Date.now()
+    };
+    saveWrongNotes();
+    builderFeedback.innerHTML = `<div class="quiz-feedback-title">❌ 정답 어순: ${correctSentence}</div><p class="quiz-feedback-tip">${puzzle.tip}</p>`;
+  }
+
+  updateProgressUI();
+  renderBuilderUI();
 }
 
 /**
  * ============================================================
- * [화면 2 함수] 3D 플래시카드 덱 구성, 뒤집기, 이동 로직
+ * [화면 2] 3D 플래시카드 & SRS 복습 엔진
  * ============================================================
  */
 
 function buildFlashcardDeck(shouldShuffle = false) {
-  const rawItems = getCurrentCategoryData().items;
-  let validItems = rawItems.filter((item) => (isWordMode() ? Boolean(item.word) : item.char !== null));
+  const baseItems = getCurrentItemsList();
+  let filtered = [...baseItems];
 
-  if (fcFilterMode === "review") {
-    validItems = validItems.filter((item) => {
-      const score = progressMap[item.id] ? progressMap[item.id].score : 0;
-      return score < 2;
-    });
+  if (fcFilterMode === "due") {
+    filtered = filtered.filter((item) => isItemDueForReview(item.id));
+  } else if (fcFilterMode === "review") {
+    filtered = filtered.filter((item) => !progressMap[item.id] || progressMap[item.id].score < 2);
   }
 
-  fcDeck = shouldShuffle ? shuffleArray(validItems) : [...validItems];
+  fcDeck = shouldShuffle ? shuffleArray(filtered) : filtered;
   fcIndex = 0;
   fcIsFlipped = false;
 
-  // 단어 모드일 때만 상단 '읽기 힌트' 토글 버튼 표시
-  fcToggleReadingBtn.classList.toggle("hidden", !isWordMode());
+  const showHintBtn = currentScript === "words" || currentScript === "n5_vocab";
+  fcToggleReadingBtn.classList.toggle("hidden", !showHintBtn);
   fcToggleReadingBtn.classList.toggle("active-toggle", fcShowWordReading);
-
   renderFlashcard();
 }
 
@@ -485,6 +910,7 @@ function renderFlashcard() {
   if (fcDeck.length === 0) {
     fcEmptyState.classList.remove("hidden");
     fcStudyArea.classList.add("hidden");
+    fcEmptyTitle.textContent = fcFilterMode === "due" ? "⏰ 복습 도래 카드를 모두 마쳤습니다!" : "🎉 이 분류를 모두 마스터했습니다!";
     return;
   }
 
@@ -496,27 +922,36 @@ function renderFlashcard() {
   const statusLabels = ["미학습", "헷갈림", "마스터 완료"];
 
   fcCounter.textContent = `${fcIndex + 1} / ${fcDeck.length}`;
+  fcSrsText.textContent = getSrsStatusText(card.id);
   fcStatusBadge.textContent = statusLabels[score];
   fcStatusBadge.className = `fc-status-badge status-${score}`;
 
-  if (isWordMode()) {
-    // 단어 플래시카드 앞면 & 뒷면 채우기
-    const hasDifferentReading = card.word !== card.reading;
+  if (card.pattern) {
+    fcFrontSub.classList.add("hidden");
+    fcFrontChar.textContent = card.pattern;
+    fcFrontChar.className = "fc-front-char word-size";
+    fcBackChar.textContent = card.pattern;
+    fcBackReading.textContent = card.meaning;
+    fcBackTip.innerHTML = `${card.tip}<br><br><strong>예문:</strong> ${card.example} (${card.exampleKo})`;
+  } else if (card.chunks) {
+    fcFrontSub.classList.add("hidden");
+    fcFrontChar.textContent = card.ko;
+    fcFrontChar.className = "fc-front-char word-size";
+    fcBackChar.textContent = card.chunks.join(" ");
+    fcBackReading.textContent = card.reading;
+    fcBackTip.textContent = card.tip;
+  } else if (card.word) {
     fcFrontSub.textContent = card.reading;
-    fcFrontSub.classList.toggle("hidden", !(fcShowWordReading && hasDifferentReading));
-
+    fcFrontSub.classList.toggle("hidden", !(fcShowWordReading && card.word !== card.reading));
     fcFrontChar.textContent = card.word;
     fcFrontChar.className = "fc-front-char word-size";
-
     fcBackChar.textContent = `${card.word} (${card.reading})`;
     fcBackReading.textContent = card.meaning;
-    fcBackTip.innerHTML = `<strong>${card.romaji} (${card.ko})</strong><br>${card.example}<br><span style="color:#64748b;font-size:0.8rem;">${card.exampleKo}</span>`;
+    fcBackTip.innerHTML = `<strong>${card.romaji} (${card.ko})</strong><br>${card.example}<br><span style="color:#64748b;">${card.exampleKo}</span>`;
   } else {
-    // 문자 플래시카드 앞면 & 뒷면 채우기
     fcFrontSub.classList.add("hidden");
     fcFrontChar.textContent = card.char;
     fcFrontChar.className = card.char.length > 1 ? "fc-front-char yoon-size" : "fc-front-char";
-
     fcBackChar.textContent = card.char;
     fcBackReading.textContent = `${card.romaji} (${card.ko})`;
     fcBackTip.textContent = card.tip;
@@ -531,24 +966,17 @@ function flipFlashcard() {
   if (fcDeck.length === 0) return;
   fcIsFlipped = !fcIsFlipped;
   flashcardEl.classList.toggle("is-flipped", fcIsFlipped);
-
-  if (fcIsFlipped) {
-    speakJapanese(getSpeakableText(fcDeck[fcIndex]));
-  }
+  if (fcIsFlipped) speakJapanese(getSpeakableText(fcDeck[fcIndex]));
 }
 
 function evaluateFlashcard(scoreValue) {
   if (fcDeck.length === 0) return;
-
-  const currentCard = fcDeck[fcIndex];
-  saveProgress(currentCard.id, scoreValue);
+  saveProgress(fcDeck[fcIndex].id, scoreValue);
   updateProgressUI();
 
-  if (fcFilterMode === "review" && scoreValue === 2) {
+  if ((fcFilterMode === "due" && scoreValue >= 1) || (fcFilterMode === "review" && scoreValue === 2)) {
     fcDeck.splice(fcIndex, 1);
-    if (fcIndex >= fcDeck.length) {
-      fcIndex = Math.max(0, fcDeck.length - 1);
-    }
+    if (fcIndex >= fcDeck.length) fcIndex = Math.max(0, fcDeck.length - 1);
     fcIsFlipped = false;
     renderFlashcard();
     return;
@@ -560,13 +988,13 @@ function evaluateFlashcard(scoreValue) {
     renderFlashcard();
   } else {
     renderFlashcard();
-    alert("마지막 카드까지 학습을 마쳤습니다! 상단에서 다른 분류를 선택하거나 다시 복습해 보세요.");
+    alert("마지막 카드까지 학습을 마쳤습니다!");
   }
 }
 
 /**
  * ============================================================
- * [화면 3 함수] 4지선다 미니 퀴즈 & 자동 오답 노트 로직
+ * [화면 3] JLPT 실전 4지선다 퀴즈 & 자동 오답 노트
  * ============================================================
  */
 
@@ -576,23 +1004,26 @@ function renderQuizHome() {
   quizPlayPanel.classList.add("hidden");
   quizResultPanel.classList.add("hidden");
 
-  // 출제 유형 버튼 텍스트를 문자 모드 / 단어 모드에 맞게 갱신
-  if (isWordMode()) {
+  if (currentScript === "n5_grammar") {
+    qTypeBtn1.textContent = "문법 빈칸 문제";
+    qTypeBtn2.textContent = "문형 → 뜻";
+  } else if (currentScript === "words" || currentScript === "n5_vocab") {
     qTypeBtn1.textContent = "단어 → 뜻";
     qTypeBtn2.textContent = "뜻·소리 → 단어";
+  } else if (currentScript === "n5_builder") {
+    qTypeBtn1.textContent = "한국어 → 일본어";
+    qTypeBtn2.textContent = "일본어 → 한국어";
   } else {
     qTypeBtn1.textContent = "글자 → 발음";
     qTypeBtn2.textContent = "소리 → 글자";
   }
 
-  const categoryObj = getCurrentCategoryData();
-  const validCount = categoryObj.items.filter((item) => (isWordMode() ? item.word : item.char !== null)).length;
-  const unitText = isWordMode() ? "개" : "자";
-  quizTargetDesc.innerHTML = `현재 범위: <strong>${getScriptLabel()} · ${categoryObj.label} (${validCount}${unitText})</strong>`;
+  const items = getCurrentItemsList();
+  const levelName = currentLevel === "v1" ? "v1 입문" : "v2 JLPT N5";
+  quizTargetDesc.innerHTML = `현재 범위: <strong>${levelName} · ${getCurrentScriptLabel()} (${items.length}개)</strong>`;
 
   const wrongItems = Object.values(wrongNotesMap);
   const wrongCount = wrongItems.length;
-
   wrongTotalCount.textContent = wrongCount;
   startWrongQuizBtn.textContent = `📕 오답 집중 복습 시작 (${wrongCount}개)`;
   startWrongQuizBtn.disabled = wrongCount === 0;
@@ -606,131 +1037,139 @@ function renderQuizHome() {
 
   wrongEmptyMsg.classList.add("hidden");
   wrongListGrid.innerHTML = "";
-
   wrongItems
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .forEach((item) => {
-      const isWordItem = item.kind === "word" || Boolean(item.word);
-      const displayMain = isWordItem ? item.word : item.char;
-      const displaySub = isWordItem ? item.meaning : `${item.romaji} (${item.ko})`;
-
+      const mainLabel = item.pattern || item.word || (item.chunks ? item.chunks.join("") : item.char);
+      const subLabel = item.meaning || item.ko || `${item.romaji} (${item.ko})`;
       const card = document.createElement("div");
       card.className = "wrong-item-card";
       card.innerHTML = `
         <div class="wrong-item-left">
-          <span class="wrong-item-char">${displayMain}</span>
+          <span class="wrong-item-char">${mainLabel}</span>
           <div class="wrong-item-info">
-            <span class="wrong-item-reading">${displaySub}</span>
+            <span class="wrong-item-reading">${subLabel}</span>
             <span class="wrong-item-meta">${item.scriptLabel} · ${item.wrongCount}회 오답</span>
           </div>
         </div>
         <div class="wrong-item-actions">
           <button class="wrong-mini-btn speak-wrong" title="발음 듣기">🔊</button>
-          <button class="wrong-mini-btn remove-wrong" title="오답 노트에서 삭제">삭제</button>
+          <button class="wrong-mini-btn remove-wrong" title="삭제">삭제</button>
         </div>
       `;
-
-      card.querySelector(".speak-wrong").addEventListener("click", () => {
-        speakJapanese(getSpeakableText(item));
-      });
-
+      card.querySelector(".speak-wrong").addEventListener("click", () => speakJapanese(getSpeakableText(item)));
       card.querySelector(".remove-wrong").addEventListener("click", () => {
         delete wrongNotesMap[item.id];
         saveWrongNotes();
         renderQuizHome();
       });
-
       wrongListGrid.appendChild(card);
     });
 }
 
-function buildFourChoices(correctItem, candidatePool) {
-  const isWordItem = correctItem.kind === "word" || Boolean(correctItem.word);
+function getItemKind(item) {
+  if (item.pattern) return "n5_grammar";
+  if (item.chunks) return "n5_builder";
+  if (item.word) return "word";
+  return "kana";
+}
 
-  const distractors = shuffleArray(candidatePool).filter((item) => {
-    const candidateIsWord = item.kind === "word" || Boolean(item.word);
-    // 문자 문제는 문자끼리, 단어 문제는 단어끼리 4지선다 보기를 구성
-    if (isWordItem !== candidateIsWord) return false;
-    if (item.id === correctItem.id) return false;
+function buildQuizQuestionObject(item, allPool) {
+  const kind = getItemKind(item);
+  const mode = quizQuestionType === "mixed" ? (Math.random() < 0.5 ? "forward" : "reverse") : quizQuestionType;
 
-    if (isWordItem) {
-      return item.meaning !== correctItem.meaning && item.word !== correctItem.word;
-    } else {
-      return item.char !== null && item.romaji !== correctItem.romaji && item.ko !== correctItem.ko;
+  if (kind === "n5_grammar") {
+    if (mode === "forward") {
+      const choices = shuffleArray([item.quizAnswer, ...item.quizDistractors]);
+      return {
+        item,
+        promptType: "JLPT N5 문법 · 괄호 안에 알맞은 표현을 고르세요",
+        subText: "",
+        mainText: item.quizPrompt,
+        isWordPrompt: true,
+        options: choices.map((text) => ({ label: text, isCorrect: text === item.quizAnswer })),
+        answerSummary: `${item.pattern} (${item.meaning})`
+      };
     }
-  });
+    const others = shuffleArray(N5_GRAMMAR_DATA.filter((g) => g.id !== item.id)).slice(0, 3);
+    return {
+      item,
+      promptType: "이 일본어 문법 패턴의 알맞은 뜻을 고르세요",
+      subText: item.example,
+      mainText: item.pattern,
+      isWordPrompt: true,
+      options: shuffleArray([item, ...others]).map((g) => ({ label: g.meaning, isCorrect: g.id === item.id })),
+      answerSummary: `${item.pattern} = ${item.meaning}`
+    };
+  }
 
-  const selectedWrongs = distractors.slice(0, 3);
-  return shuffleArray([correctItem, ...selectedWrongs]);
+  if (kind === "n5_builder") {
+    const others = shuffleArray(N5_BUILDER_DATA.filter((b) => b.id !== item.id)).slice(0, 3);
+    return {
+      item,
+      promptType: mode === "forward" ? "뜻에 맞는 올바른 일본어 문장을 고르세요" : "일본어 문장의 알맞은 뜻을 고르세요",
+      subText: "",
+      mainText: mode === "forward" ? item.ko : item.chunks.join(" "),
+      isWordPrompt: true,
+      options: shuffleArray([item, ...others]).map((b) => ({ label: mode === "forward" ? b.chunks.join(" ") : b.ko, isCorrect: b.id === item.id })),
+      answerSummary: `${item.chunks.join(" ")} (${item.ko})`
+    };
+  }
+
+  if (kind === "word") {
+    const samePool = allPool.filter((p) => Boolean(p.word) && p.id !== item.id && p.meaning !== item.meaning);
+    return {
+      item,
+      promptType: mode === "forward" ? "이 일본어 단어의 알맞은 뜻을 고르세요" : "뜻과 발음을 보고 알맞은 단어를 고르세요",
+      subText: mode === "forward" && item.word !== item.reading ? item.reading : "",
+      mainText: mode === "forward" ? item.word : `🔊 ${item.meaning}`,
+      isWordPrompt: true,
+      autoSpeak: mode === "reverse",
+      options: shuffleArray([item, ...shuffleArray(samePool).slice(0, 3)]).map((w) => ({
+        label: mode === "forward" ? w.meaning : w.word,
+        isCorrect: w.id === item.id
+      })),
+      answerSummary: `${item.word} (${item.reading}) = ${item.meaning}`
+    };
+  }
+
+  const kanaPool = allPool.filter((p) => p.char && p.id !== item.id && p.romaji !== item.romaji && p.ko !== item.ko);
+  return {
+    item,
+    promptType: mode === "forward" ? "이 글자의 알맞은 발음을 고르세요" : "소리를 듣고 알맞은 글자를 고르세요",
+    subText: "",
+    mainText: mode === "forward" ? item.char : `🔊 ${item.romaji} (${item.ko})`,
+    isWordPrompt: false,
+    autoSpeak: mode === "reverse",
+    options: shuffleArray([item, ...shuffleArray(kanaPool).slice(0, 3)]).map((k) => ({
+      label: mode === "forward" ? `${k.romaji} (${k.ko})` : k.char,
+      isCharChoice: mode === "reverse",
+      isCorrect: k.id === item.id
+    })),
+    answerSummary: `${item.char} = ${item.romaji} (${item.ko})`
+  };
 }
 
 function startQuiz(isWrongMode = false) {
-  const categoryObj = getCurrentCategoryData();
-  const currentPool = categoryObj.items.filter((item) => (isWordMode() ? item.word : item.char !== null));
-
-  let targetItems = [];
-  if (isWrongMode) {
-    targetItems = Object.values(wrongNotesMap);
-    if (targetItems.length === 0) {
-      alert("복습할 오답이 없습니다!");
-      return;
-    }
-  } else {
-    targetItems = shuffleArray(currentPool).slice(0, 10);
+  const targetItems = isWrongMode ? Object.values(wrongNotesMap) : getCurrentItemsList();
+  if (targetItems.length === 0) {
+    alert(isWrongMode ? "복습할 오답이 없습니다!" : "출제할 항목이 없습니다!");
+    return;
   }
 
-  // 전체 후보 풀(오답 보기 생성용)
-  const allKanaPool = [
-    ...HIRAGANA_SEION,
-    ...HIRAGANA_DAKUON,
-    ...HIRAGANA_YOON,
-    ...KATAKANA_SEION,
-    ...KATAKANA_DAKUON,
-    ...KATAKANA_YOON
-  ].filter((item) => item.char !== null);
+  const allPool = [
+    ...HIRAGANA_SEION, ...HIRAGANA_DAKUON, ...HIRAGANA_YOON,
+    ...KATAKANA_SEION, ...KATAKANA_DAKUON, ...KATAKANA_YOON,
+    ...WORDS_GREETINGS, ...WORDS_NUMBERS, ...WORDS_DAILY_NOUNS, ...WORDS_PEOPLE_NATURE,
+    ...N5_GRAMMAR_DATA, ...N5_CATALOG.n5_vocab.items, ...N5_BUILDER_DATA
+  ].filter((i) => i.char !== null);
 
-  const allWordsPool = [
-    ...WORDS_GREETINGS,
-    ...WORDS_NUMBERS,
-    ...WORDS_DAILY_NOUNS,
-    ...WORDS_PEOPLE_NATURE
-  ];
-
-  const allPool = isWrongMode
-    ? [...allKanaPool, ...allWordsPool]
-    : isWordMode()
-    ? allWordsPool
-    : currentPool;
-
-  const generatedQuestions = shuffleArray(targetItems).map((item) => {
-    const mode =
-      quizQuestionType === "mixed"
-        ? Math.random() < 0.5
-          ? "forward"
-          : "reverse"
-        : quizQuestionType;
-
-    return {
-      item: item,
-      mode: mode,
-      options: buildFourChoices(item, allPool)
-    };
-  });
-
-  quizState = {
-    isPlaying: true,
-    isWrongMode: isWrongMode,
-    questions: generatedQuestions,
-    currentIndex: 0,
-    correctCount: 0,
-    answered: false,
-    sessionMissed: []
-  };
+  const questions = shuffleArray(targetItems).slice(0, 10).map((item) => buildQuizQuestionObject(item, allPool));
+  quizState = { isPlaying: true, isWrongMode, questions, currentIndex: 0, correctCount: 0, answered: false, sessionMissed: [] };
 
   quizSetupPanel.classList.add("hidden");
   quizResultPanel.classList.add("hidden");
   quizPlayPanel.classList.remove("hidden");
-
   renderQuizQuestion();
 }
 
@@ -738,69 +1177,34 @@ function renderQuizQuestion() {
   const total = quizState.questions.length;
   const idx = quizState.currentIndex;
   const q = quizState.questions[idx];
-  const isWordItem = q.item.kind === "word" || Boolean(q.item.word);
   quizState.answered = false;
 
-  quizModeBadge.textContent = quizState.isWrongMode ? "📕 오답 집중 복습" : "🎯 스피드 퀴즈";
+  quizModeBadge.textContent = quizState.isWrongMode ? "📕 오답 집중 복습" : "🎯 JLPT 실전 퀴즈";
   quizModeBadge.classList.toggle("wrong-mode", quizState.isWrongMode);
   quizProgressLabel.textContent = `문제 ${idx + 1} / ${total}`;
   quizProgressFill.style.width = `${Math.round(((idx + 1) / total) * 100)}%`;
 
-  quizQuestionSub.classList.add("hidden");
-  quizQuestionMain.className = "quiz-question-main";
+  quizPromptType.textContent = q.promptType;
+  quizQuestionSub.textContent = q.subText || "";
+  quizQuestionSub.classList.toggle("hidden", !q.subText);
 
-  if (isWordItem) {
-    // [단어 퀴즈 문제 표시]
-    if (q.mode === "forward") {
-      quizPromptType.textContent = "이 일본어 단어의 알맞은 뜻을 고르세요";
-      if (q.item.word !== q.item.reading) {
-        quizQuestionSub.textContent = q.item.reading;
-        quizQuestionSub.classList.remove("hidden");
-      }
-      quizQuestionMain.textContent = q.item.word;
-      quizQuestionMain.classList.add("word-prompt");
-    } else {
-      quizPromptType.textContent = "뜻과 발음을 보고 알맞은 일본어 단어를 고르세요";
-      quizQuestionMain.textContent = `🔊 ${q.item.meaning}`;
-      quizQuestionMain.classList.add("sound-prompt");
-      speakJapanese(getSpeakableText(q.item));
-    }
-  } else {
-    // [문자 퀴즈 문제 표시]
-    if (q.mode === "forward") {
-      quizPromptType.textContent = "이 글자의 알맞은 발음을 고르세요";
-      quizQuestionMain.textContent = q.item.char;
-    } else {
-      quizPromptType.textContent = "소리를 듣고 알맞은 글자를 고르세요";
-      quizQuestionMain.textContent = `🔊 ${q.item.romaji} (${q.item.ko})`;
-      quizQuestionMain.classList.add("sound-prompt");
-      speakJapanese(q.item.char);
-    }
+  quizQuestionMain.textContent = q.mainText;
+  quizQuestionMain.className = "quiz-question-main";
+  if (q.isWordPrompt) quizQuestionMain.classList.add("word-prompt");
+  if (q.autoSpeak) {
+    quizQuestionMain.classList.add("sound-prompt");
+    speakJapanese(getSpeakableText(q.item));
   }
 
   quizFeedbackBox.classList.add("hidden");
   quizFeedbackBox.classList.remove("is-correct", "is-wrong");
 
   quizOptionsGrid.innerHTML = "";
-  q.options.forEach((optItem, optIndex) => {
+  q.options.forEach((opt, optIndex) => {
     const btn = document.createElement("button");
     btn.className = "quiz-option-btn";
-
-    if (isWordItem) {
-      if (q.mode === "forward") {
-        btn.innerHTML = `<kbd>${optIndex + 1}</kbd> <span>${optItem.meaning}</span>`;
-      } else {
-        btn.innerHTML = `<kbd>${optIndex + 1}</kbd> <span>${optItem.word}</span>`;
-      }
-    } else {
-      if (q.mode === "forward") {
-        btn.innerHTML = `<kbd>${optIndex + 1}</kbd> <span>${optItem.romaji} (${optItem.ko})</span>`;
-      } else {
-        btn.classList.add("char-choice");
-        btn.innerHTML = `<kbd>${optIndex + 1}</kbd> <span>${optItem.char}</span>`;
-      }
-    }
-
+    if (opt.isCharChoice) btn.classList.add("char-choice");
+    btn.innerHTML = `<kbd>${optIndex + 1}</kbd> <span>${opt.label}</span>`;
     btn.addEventListener("click", () => handleQuizAnswer(optIndex));
     quizOptionsGrid.appendChild(btn);
   });
@@ -811,70 +1215,47 @@ function handleQuizAnswer(selectedOptIndex) {
   quizState.answered = true;
 
   const q = quizState.questions[quizState.currentIndex];
-  const isWordItem = q.item.kind === "word" || Boolean(q.item.word);
-  const selectedItem = q.options[selectedOptIndex];
-  const isCorrect = selectedItem.id === q.item.id;
+  const isCorrect = q.options[selectedOptIndex].isCorrect;
 
-  const optionButtons = quizOptionsGrid.querySelectorAll(".quiz-option-btn");
-  optionButtons.forEach((btn, idx) => {
+  quizOptionsGrid.querySelectorAll(".quiz-option-btn").forEach((btn, idx) => {
     btn.disabled = true;
-    const optItem = q.options[idx];
-    if (optItem.id === q.item.id) {
-      btn.classList.add("correct");
-    } else if (idx === selectedOptIndex && !isCorrect) {
-      btn.classList.add("wrong");
-    }
+    if (q.options[idx].isCorrect) btn.classList.add("correct");
+    else if (idx === selectedOptIndex && !isCorrect) btn.classList.add("wrong");
   });
 
   speakJapanese(getSpeakableText(q.item));
-
-  const answerSummary = isWordItem
-    ? `${q.item.word} (${q.item.reading}) = ${q.item.meaning}`
-    : `${q.item.char} = ${q.item.romaji} · ${q.item.ko}`;
+  recordDailyActivity();
 
   if (isCorrect) {
     quizState.correctCount += 1;
     quizFeedbackBox.classList.add("is-correct");
-
     if (quizState.isWrongMode && wrongNotesMap[q.item.id]) {
       delete wrongNotesMap[q.item.id];
       saveWrongNotes();
       quizFeedbackTitle.textContent = "🎉 정답입니다! 오답 노트에서 졸업했습니다!";
     } else {
-      quizFeedbackTitle.textContent = `⭕ 정답입니다! (${answerSummary})`;
+      quizFeedbackTitle.textContent = `⭕ 정답입니다! (${q.answerSummary})`;
     }
   } else {
     quizFeedbackBox.classList.add("is-wrong");
-    quizFeedbackTitle.textContent = `❌ 아쉽네요! 정답은 '${answerSummary}' 입니다.`;
+    quizFeedbackTitle.textContent = `❌ 아쉽네요! 정답은 '${q.answerSummary}' 입니다.`;
+    if (!quizState.sessionMissed.some((m) => m.id === q.item.id)) quizState.sessionMissed.push(q.item);
 
-    if (!quizState.sessionMissed.some((m) => m.id === q.item.id)) {
-      quizState.sessionMissed.push(q.item);
-    }
-
-    const existingWrong = wrongNotesMap[q.item.id];
+    const existing = wrongNotesMap[q.item.id];
     wrongNotesMap[q.item.id] = {
       ...q.item,
-      kind: isWordItem ? "word" : "kana",
-      scriptLabel: existingWrong ? existingWrong.scriptLabel : getScriptLabel(),
-      wrongCount: existingWrong ? existingWrong.wrongCount + 1 : 1,
+      scriptLabel: existing ? existing.scriptLabel : getCurrentScriptLabel(),
+      wrongCount: existing ? existing.wrongCount + 1 : 1,
       updatedAt: Date.now()
     };
     saveWrongNotes();
-
-    if (progressMap[q.item.id] && progressMap[q.item.id].score === 2) {
-      saveProgress(q.item.id, 1);
-      updateProgressUI();
-    }
+    saveProgress(q.item.id, 1);
+    updateProgressUI();
   }
 
-  quizFeedbackTip.textContent = isWordItem
-    ? `예문: ${q.item.example} (${q.item.exampleKo})`
-    : q.item.tip;
-
-  const isLastQuestion = quizState.currentIndex === quizState.questions.length - 1;
-  quizNextBtn.innerHTML = isLastQuestion
-    ? `🏆 최종 결과 보기 <kbd>Space</kbd>`
-    : `다음 문제 ▶ <kbd>Space</kbd>`;
+  quizFeedbackTip.textContent = q.item.tip ? `💡 해설: ${q.item.tip}` : `예문: ${q.item.example} (${q.item.exampleKo})`;
+  const isLast = quizState.currentIndex === quizState.questions.length - 1;
+  quizNextBtn.innerHTML = isLast ? `🏆 최종 결과 보기 <kbd>Space</kbd>` : `다음 문제 ▶ <kbd>Space</kbd>`;
   quizFeedbackBox.classList.remove("hidden");
 }
 
@@ -888,26 +1269,17 @@ function showQuizResult() {
   const percent = Math.round((correct / total) * 100);
 
   quizResultScore.textContent = `${correct} / ${total}문제 정답 (${percent}점)`;
-
-  if (percent === 100) {
-    quizResultEmoji.textContent = "🏆";
-    quizResultMessage.textContent = "완벽합니다! 모든 문제를 한 번에 맞혔습니다.";
-  } else if (percent >= 70) {
-    quizResultEmoji.textContent = "👏";
-    quizResultMessage.textContent = "훌륭해요! 틀린 항목만 오답 노트로 한 번 더 복습해 보세요.";
-  } else {
-    quizResultEmoji.textContent = "💪";
-    quizResultMessage.textContent = "좋은 시작입니다! 단어장·플래시카드로 익힌 뒤 다시 도전해 보세요.";
-  }
+  quizResultEmoji.textContent = percent === 100 ? "🏆" : percent >= 70 ? "👏" : "💪";
+  quizResultMessage.textContent =
+    percent === 100
+      ? "완벽합니다! JLPT N5 합격에 한 걸음 더 가까워졌습니다."
+      : "틀린 항목은 오답 노트와 SRS 복습에 자동 등록되었습니다.";
 
   if (quizState.sessionMissed.length > 0) {
     quizSessionMissedBox.classList.remove("hidden");
     reviewMissedNowBtn.classList.remove("hidden");
     quizSessionMissedList.innerHTML = quizState.sessionMissed
-      .map((item) => {
-        const label = item.word ? `${item.word} (${item.meaning})` : `${item.char} (${item.ko})`;
-        return `<span class="missed-chip">${label}</span>`;
-      })
+      .map((item) => `<span class="missed-chip">${item.pattern || item.word || (item.chunks ? item.chunks.join("") : item.char)}</span>`)
       .join("");
   } else {
     quizSessionMissedBox.classList.add("hidden");
@@ -917,155 +1289,178 @@ function showQuizResult() {
 
 /**
  * ============================================================
- * [공통 화면 전환 함수] 하단 메인 탭 & 상단 모드/분류 탭
+ * [화면 전환 & 버튼·키보드 이벤트 연결]
  * ============================================================
  */
 
-function switchMainView(targetTab) {
-  currentView = targetTab;
-
-  document.querySelectorAll(".nav-item").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tab === targetTab);
-  });
-
-  chartView.classList.add("hidden");
-  flashcardView.classList.add("hidden");
-  quizView.classList.add("hidden");
-
-  if (targetTab === "chart") {
-    chartView.classList.remove("hidden");
-    renderFirstTabContent();
-  } else if (targetTab === "flashcard") {
-    flashcardView.classList.remove("hidden");
-    buildFlashcardDeck(false);
-  } else if (targetTab === "quiz") {
-    quizView.classList.remove("hidden");
-    renderQuizHome();
-  }
+function switchLevel(targetLevel) {
+  currentLevel = targetLevel;
+  currentScript = targetLevel === "v1" ? "hiragana" : "n5_vocab";
+  currentCategory = targetLevel === "v1" ? "seion" : "all";
+  renderTopNavigation();
+  updateProgressUI();
+  switchMainView(currentView);
 }
 
 function switchScript(targetScript) {
   currentScript = targetScript;
-
-  document.querySelectorAll(".script-tab").forEach((tabBtn) => {
-    tabBtn.classList.toggle("active", tabBtn.dataset.script === targetScript);
-  });
-
-  // 1차 탭 전환 시 기본 2차 세부 분류 설정
-  currentCategory = isWordMode() ? "greetings" : "seion";
-  navChartBtn.textContent = isWordMode() ? "단어장 목록" : "문자 차트";
-
-  renderCategoryTabs();
+  currentCategory = currentLevel === "v1" ? (targetScript === "words" ? "greetings" : "seion") : "all";
+  renderTopNavigation();
   updateProgressUI();
-
-  if (currentView === "chart") {
-    renderFirstTabContent();
-  } else if (currentView === "flashcard") {
-    buildFlashcardDeck(false);
-  } else if (currentView === "quiz") {
-    renderQuizHome();
-  }
+  switchMainView(currentView);
 }
 
 function switchCategory(targetCategory) {
   currentCategory = targetCategory;
-
-  categoryTabsContainer.querySelectorAll(".category-tab").forEach((catBtn) => {
-    catBtn.classList.toggle("active", catBtn.dataset.category === targetCategory);
-  });
-
+  renderCategoryTabs();
   updateProgressUI();
-  if (currentView === "chart") {
-    renderFirstTabContent();
-  } else if (currentView === "flashcard") {
+  switchMainView(currentView);
+}
+
+function switchMainView(targetTab) {
+  currentView = targetTab;
+  document.querySelectorAll(".nav-item").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === targetTab));
+
+  const isHome = targetTab === "home";
+  studyHeaderControls.classList.toggle("hidden", isHome);
+  speedControlBar.classList.toggle("hidden", isHome);
+
+  homeView.classList.add("hidden");
+  chartView.classList.add("hidden");
+  flashcardView.classList.add("hidden");
+  quizView.classList.add("hidden");
+
+  if (isHome) {
+    homeView.classList.remove("hidden");
+    versionBadge.textContent = "v2.1 · JLPT N5";
+    versionBadge.classList.remove("v1-mode");
+    renderHomeDashboard();
+  } else if (targetTab === "chart") {
+    chartView.classList.remove("hidden");
+    renderTopNavigation();
+    updateProgressUI();
+    renderStudyRoom();
+  } else if (targetTab === "flashcard") {
+    flashcardView.classList.remove("hidden");
+    renderTopNavigation();
+    updateProgressUI();
     buildFlashcardDeck(false);
-  } else if (currentView === "quiz") {
+  } else if (targetTab === "quiz") {
+    quizView.classList.remove("hidden");
+    renderTopNavigation();
+    updateProgressUI();
     renderQuizHome();
   }
 }
 
-/**
- * ============================================================
- * [이벤트 연결 1] 마우스 클릭 및 터치 이벤트
- * ============================================================
- */
-
-// 1) 상단 1차 탭 전환 (히라가나 / 가타카나 / 기초 단어)
-document.querySelectorAll(".script-tab").forEach((tabBtn) => {
-  tabBtn.addEventListener("click", () => switchScript(tabBtn.dataset.script));
+// [홈 대시보드 이벤트] D-Day 프리셋 & 직접 날짜 변경 & 일일 목표 변경
+document.querySelectorAll(".dday-preset-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    studyStats.examDate = btn.dataset.date;
+    studyStats.examLabel = btn.dataset.label;
+    saveStudyStats();
+    renderHomeDashboard();
+  });
 });
 
-// 2) 발음 속도 조절 버튼
+examDateInput.addEventListener("change", (e) => {
+  if (!e.target.value) return;
+  studyStats.examDate = e.target.value;
+  studyStats.examLabel = `목표 시험일 (${e.target.value})`;
+  saveStudyStats();
+  renderHomeDashboard();
+});
+
+changeGoalBtn.addEventListener("click", () => {
+  const presets = [10, 20, 30, 50];
+  const currentIdx = presets.indexOf(studyStats.dailyGoal);
+  studyStats.dailyGoal = presets[(currentIdx + 1) % presets.length];
+  saveStudyStats();
+  renderHomeDashboard();
+});
+
+homeStartReviewBtn.addEventListener("click", () => {
+  const sections = getDashboardSectionsData();
+  const dueSec = [...sections.v2, ...sections.v1].find((s) => s.items.some((i) => isItemDueForReview(i.id)));
+
+  if (dueSec) {
+    currentLevel = dueSec.level;
+    currentScript = dueSec.script;
+    currentCategory = dueSec.level === "v1" ? (dueSec.script === "words" ? "greetings" : "seion") : "all";
+    fcFilterMode = "due";
+    document.querySelectorAll(".fc-filter-btn").forEach((b) => b.classList.toggle("active", b.dataset.filter === "due"));
+    switchMainView("flashcard");
+  } else {
+    currentLevel = "v2";
+    currentScript = "n5_vocab";
+    currentCategory = "all";
+    switchMainView("chart");
+  }
+});
+
+homeStartWrongBtn.addEventListener("click", () => {
+  switchMainView("quiz");
+  startQuiz(true);
+});
+
+// 상단 레벨 & SRS 알림 배너 버튼
+levelV1Btn.addEventListener("click", () => switchLevel("v1"));
+levelV2Btn.addEventListener("click", () => switchLevel("v2"));
+startDueReviewBtn.addEventListener("click", () => {
+  fcFilterMode = "due";
+  document.querySelectorAll(".fc-filter-btn").forEach((b) => b.classList.toggle("active", b.dataset.filter === "due"));
+  switchMainView("flashcard");
+});
+
+// 발음 속도 조절
 document.querySelectorAll(".speed-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".speed-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     speechRate = Number(btn.dataset.rate);
-
-    if (currentView === "chart") {
-      const item = getSelectedItem();
-      if (item) speakJapanese(getSpeakableText(item));
-    } else if (currentView === "flashcard" && fcDeck[fcIndex]) {
-      speakJapanese(getSpeakableText(fcDeck[fcIndex]));
-    } else if (currentView === "quiz" && quizState.isPlaying) {
-      speakJapanese(getSpeakableText(quizState.questions[quizState.currentIndex].item));
-    }
   });
 });
 
-// 3) [차트 & 단어장 화면] 발음 듣기, 예문 듣기, 숙련도 평가 버튼
-replayBtn.addEventListener("click", () => {
-  const item = getSelectedItem();
-  if (item) speakJapanese(item.char);
-});
-
-wordSpeakBtn.addEventListener("click", () => {
-  const item = getSelectedItem();
-  if (item) speakJapanese(getSpeakableText(item));
-});
-
+// 학습실 발음 및 평가 버튼
+replayBtn.addEventListener("click", () => speakJapanese(getSpeakableText(getSelectedItem())));
+wordSpeakBtn.addEventListener("click", () => speakJapanese(getSpeakableText(getSelectedItem())));
 wordExampleSpeakBtn.addEventListener("click", () => {
   const item = getSelectedItem();
-  if (item && item.example) speakJapanese(item.example);
+  if (item) speakJapanese(item.exampleReading || item.example);
 });
-
 document.querySelectorAll(".score-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     const item = getSelectedItem();
     if (!item) return;
-
     saveProgress(item.id, Number(btn.dataset.score));
     updateProgressUI();
-    renderFirstTabContent();
+    renderStudyRoom();
   });
 });
 
-// 4) [플래시카드 화면] 카드 뒤집기, 소리 듣기, 읽기 힌트 토글, 필터, 셔플, 평가
-flashcardEl.addEventListener("click", () => flipFlashcard());
-
-fcFrontSpeakBtn.addEventListener("click", (event) => {
-  event.stopPropagation();
-  if (fcDeck[fcIndex]) speakJapanese(getSpeakableText(fcDeck[fcIndex]));
+// N5 어순 조립 버튼
+builderCheckBtn.addEventListener("click", checkBuilderAnswer);
+builderClearBtn.addEventListener("click", () => { builderState.selectedIndices = []; builderState.checked = false; renderBuilderUI(); });
+builderSpeakBtn.addEventListener("click", () => {
+  const items = getCurrentItemsList();
+  if (items[builderState.index]) speakJapanese(items[builderState.index].reading);
 });
+builderPrevBtn.addEventListener("click", () => loadBuilderPuzzle(builderState.index - 1));
+builderNextBtn.addEventListener("click", () => loadBuilderPuzzle(builderState.index + 1));
 
-fcBackSpeakBtn.addEventListener("click", (event) => {
-  event.stopPropagation();
+// 플래시카드 버튼
+flashcardEl.addEventListener("click", flipFlashcard);
+fcFrontSpeakBtn.addEventListener("click", (e) => { e.stopPropagation(); if (fcDeck[fcIndex]) speakJapanese(getSpeakableText(fcDeck[fcIndex])); });
+fcBackSpeakBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
   const card = fcDeck[fcIndex];
-  if (!card) return;
-  // 단어 카드 뒷면에서는 예문까지 함께 읽어주어 학습 효율 극대화
-  if (isWordMode() && card.example) {
-    speakJapanese(`${card.reading}。 ${card.example}`);
-  } else {
-    speakJapanese(getSpeakableText(card));
-  }
+  if (card) speakJapanese(card.exampleReading || card.example || getSpeakableText(card));
 });
-
 fcToggleReadingBtn.addEventListener("click", () => {
   fcShowWordReading = !fcShowWordReading;
   fcToggleReadingBtn.classList.toggle("active-toggle", fcShowWordReading);
   renderFlashcard();
 });
-
 document.querySelectorAll(".fc-filter-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".fc-filter-btn").forEach((b) => b.classList.remove("active"));
@@ -1074,33 +1469,13 @@ document.querySelectorAll(".fc-filter-btn").forEach((btn) => {
     buildFlashcardDeck(false);
   });
 });
-
 document.getElementById("fcShuffleBtn").addEventListener("click", () => buildFlashcardDeck(true));
-document.getElementById("fcShowAllBtn").addEventListener("click", () => {
-  document.getElementById("fcFilterAll").click();
-});
+document.getElementById("fcShowAllBtn").addEventListener("click", () => document.getElementById("fcFilterAll").click());
+fcPrevBtn.addEventListener("click", () => { if (fcIndex > 0) { fcIndex -= 1; fcIsFlipped = false; renderFlashcard(); } });
+fcNextBtn.addEventListener("click", () => { if (fcIndex < fcDeck.length - 1) { fcIndex += 1; fcIsFlipped = false; renderFlashcard(); } });
+document.querySelectorAll(".fc-score-btn").forEach((btn) => btn.addEventListener("click", () => evaluateFlashcard(Number(btn.dataset.score))));
 
-fcPrevBtn.addEventListener("click", () => {
-  if (fcIndex > 0) {
-    fcIndex -= 1;
-    fcIsFlipped = false;
-    renderFlashcard();
-  }
-});
-
-fcNextBtn.addEventListener("click", () => {
-  if (fcIndex < fcDeck.length - 1) {
-    fcIndex += 1;
-    fcIsFlipped = false;
-    renderFlashcard();
-  }
-});
-
-document.querySelectorAll(".fc-score-btn").forEach((btn) => {
-  btn.addEventListener("click", () => evaluateFlashcard(Number(btn.dataset.score)));
-});
-
-// 5) [퀴즈 & 오답 노트 화면] 이벤트 연결
+// 퀴즈 & 오답 노트 버튼
 document.querySelectorAll(".quiz-type-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".quiz-type-btn").forEach((b) => b.classList.remove("active"));
@@ -1108,168 +1483,63 @@ document.querySelectorAll(".quiz-type-btn").forEach((btn) => {
     quizQuestionType = btn.dataset.qtype;
   });
 });
-
 startNormalQuizBtn.addEventListener("click", () => startQuiz(false));
 startWrongQuizBtn.addEventListener("click", () => startQuiz(true));
-
 clearWrongNotesBtn.addEventListener("click", () => {
-  if (confirm("오답 노트에 저장된 모든 항목을 비울까요?")) {
-    wrongNotesMap = {};
-    saveWrongNotes();
-    renderQuizHome();
-  }
+  if (confirm("오답 노트를 모두 비울까요?")) { wrongNotesMap = {}; saveWrongNotes(); renderQuizHome(); }
 });
-
-quizSpeakBtn.addEventListener("click", () => {
-  if (quizState.isPlaying) {
-    speakJapanese(getSpeakableText(quizState.questions[quizState.currentIndex].item));
-  }
-});
-
+quizSpeakBtn.addEventListener("click", () => { if (quizState.isPlaying) speakJapanese(getSpeakableText(quizState.questions[quizState.currentIndex].item)); });
 quizNextBtn.addEventListener("click", () => {
   if (!quizState.isPlaying) return;
-  if (quizState.currentIndex < quizState.questions.length - 1) {
-    quizState.currentIndex += 1;
-    renderQuizQuestion();
-  } else {
-    showQuizResult();
-  }
+  if (quizState.currentIndex < quizState.questions.length - 1) { quizState.currentIndex += 1; renderQuizQuestion(); }
+  else showQuizResult();
 });
+document.getElementById("quitQuizBtn").addEventListener("click", () => { if (confirm("퀴즈를 그만둘까요?")) renderQuizHome(); });
+document.getElementById("retryQuizBtn").addEventListener("click", () => startQuiz(quizState.isWrongMode));
+reviewMissedNowBtn.addEventListener("click", () => startQuiz(true));
+document.getElementById("backToQuizHomeBtn").addEventListener("click", renderQuizHome);
 
-document.getElementById("quitQuizBtn").addEventListener("click", () => {
-  if (confirm("진행 중인 퀴즈를 그만두고 퀴즈 홈으로 돌아갈까요?")) {
-    renderQuizHome();
-  }
-});
-
-document.getElementById("retryQuizBtn").addEventListener("click", () => {
-  startQuiz(quizState.isWrongMode);
-});
-
-reviewMissedNowBtn.addEventListener("click", () => {
-  startQuiz(true);
-});
-
-document.getElementById("backToQuizHomeBtn").addEventListener("click", () => {
-  renderQuizHome();
-});
-
-// 6) 전체 학습 기록 초기화 버튼
+// 전체 초기화 & 하단 탭
 resetBtn.addEventListener("click", () => {
-  const isConfirmed = confirm("저장된 모든 문자·단어 학습 진도와 오답 노트를 초기화할까요?");
-  if (isConfirmed) {
+  if (confirm("저장된 모든 학습 진도, 연속 학습일, 오답 노트를 초기화할까요?")) {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(WRONG_STORAGE_KEY);
+    localStorage.removeItem(STATS_STORAGE_KEY);
     progressMap = {};
     wrongNotesMap = {};
-    updateProgressUI();
+    studyStats = { streakDays: 0, lastStudyDate: null, todayCount: 0, dailyGoal: 20, examDate: "2027-07-04", examLabel: "2027년 1회차 JLPT N5 (예상)" };
     updateWrongBadgeUI();
-
-    if (currentView === "chart") {
-      renderFirstTabContent();
-    } else if (currentView === "flashcard") {
-      buildFlashcardDeck(false);
-    } else {
-      renderQuizHome();
-    }
+    switchMainView(currentView);
   }
 });
+document.querySelectorAll(".nav-item").forEach((btn) => btn.addEventListener("click", () => switchMainView(btn.dataset.tab)));
 
-// 7) 하단 고정 탭 메뉴 클릭
-document.querySelectorAll(".nav-item").forEach((navBtn) => {
-  navBtn.addEventListener("click", () => {
-    switchMainView(navBtn.dataset.tab);
-  });
-});
-
-/**
- * ============================================================
- * [이벤트 연결 2] PC 키보드 단축키 리스너
- * ============================================================
- */
+// PC 키보드 단축키
 document.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
+  if (currentView === "home") return;
 
-  // 공통 속도 전환 (S)
   if (key === "s") {
-    const nextBtn = speechRate === 1.0
-      ? document.getElementById("speedSlow")
-      : document.getElementById("speedNormal");
+    const nextBtn = speechRate === 1.0 ? document.getElementById("speedSlow") : document.getElementById("speedNormal");
     nextBtn.click();
     return;
   }
 
-  // 퀴즈 진행 중이 아닐 때 1차 탭(H: 히라가나, K: 가타카나, V: 기초 단어) 전환
-  if (!(currentView === "quiz" && quizState.isPlaying)) {
-    if (key === "h") { switchScript("hiragana"); return; }
-    if (key === "k") { switchScript("katakana"); return; }
-    if (key === "v") { switchScript("words"); return; }
-  }
-
-  // [A] '문자 차트 & 단어장 목록' 화면 단축키
-  if (currentView === "chart") {
-    const colCount = isWordMode() ? 1 : getCurrentCategoryData().columns.length;
-
-    if (event.key === "ArrowLeft" && !isWordMode()) { event.preventDefault(); moveSelectionByStep(-1); }
-    else if (event.key === "ArrowRight" && !isWordMode()) { event.preventDefault(); moveSelectionByStep(1); }
-    else if (event.key === "ArrowUp") { event.preventDefault(); moveSelectionByStep(-colCount); }
-    else if (event.key === "ArrowDown") { event.preventDefault(); moveSelectionByStep(colCount); }
-    else if (event.code === "Space") {
-      event.preventDefault();
-      const item = getSelectedItem();
-      if (item) speakJapanese(getSpeakableText(item));
-    } else if (key === "r") {
-      const item = getSelectedItem();
-      if (!item) return;
-      if (isWordMode() && item.example) {
-        speakJapanese(item.example);
-      } else {
-        speakJapanese(getSpeakableText(item));
-      }
-    } else if (key === "1" || key === "2" || key === "3") {
-      const item = getSelectedItem();
-      if (!item) return;
-      saveProgress(item.id, Number(key) - 1);
-      updateProgressUI();
-      renderFirstTabContent();
-    }
-  }
-
-  // [B] '플래시카드' 화면 단축키
-  else if (currentView === "flashcard") {
-    if (event.code === "Space" || event.key === "Enter") {
-      event.preventDefault();
-      flipFlashcard();
-    } else if (key === "r") {
-      if (fcDeck[fcIndex]) speakJapanese(getSpeakableText(fcDeck[fcIndex]));
-    } else if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      fcPrevBtn.click();
-    } else if (event.key === "ArrowRight") {
-      event.preventDefault();
-      fcNextBtn.click();
-    } else if (key === "1" || key === "2" || key === "3") {
-      evaluateFlashcard(Number(key) - 1);
-    }
-  }
-
-  // [C] '미니 퀴즈' 풀이 중 단축키
-  else if (currentView === "quiz" && quizState.isPlaying) {
-    if (key === "r") {
-      speakJapanese(getSpeakableText(quizState.questions[quizState.currentIndex].item));
-    } else if (!quizState.answered && ["1", "2", "3", "4"].includes(key)) {
-      handleQuizAnswer(Number(key) - 1);
-    } else if (quizState.answered && (event.code === "Space" || event.key === "Enter")) {
-      event.preventDefault();
-      quizNextBtn.click();
-    }
+  if (currentView === "flashcard") {
+    if (event.code === "Space" || event.key === "Enter") { event.preventDefault(); flipFlashcard(); }
+    else if (key === "r" && fcDeck[fcIndex]) speakJapanese(getSpeakableText(fcDeck[fcIndex]));
+    else if (event.key === "ArrowLeft") fcPrevBtn.click();
+    else if (event.key === "ArrowRight") fcNextBtn.click();
+    else if (["1", "2", "3"].includes(key)) evaluateFlashcard(Number(key) - 1);
+  } else if (currentView === "quiz" && quizState.isPlaying) {
+    if (key === "r") speakJapanese(getSpeakableText(quizState.questions[quizState.currentIndex].item));
+    else if (!quizState.answered && ["1", "2", "3", "4"].includes(key)) handleQuizAnswer(Number(key) - 1);
+    else if (quizState.answered && (event.code === "Space" || event.key === "Enter")) { event.preventDefault(); quizNextBtn.click(); }
   }
 });
 
 /**
- * [앱 시작] 페이지 로드 시 초기 화면 렌더링
+ * [앱 시작] 홈 대시보드 첫 화면 실행
  */
-renderCategoryTabs();
-renderFirstTabContent();
-updateProgressUI();
 updateWrongBadgeUI();
+switchMainView("home");
