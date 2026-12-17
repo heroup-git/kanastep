@@ -535,11 +535,14 @@ function renderTopNavigation() {
   } else {
     versionBadge.textContent = "v2.1 · JLPT N5";
     versionBadge.classList.remove("v1-mode");
+    // 각 영역의 실제 데이터 개수(.length)를 자동으로 계산해 탭 이름에 표시
     const vocabCount = N5_CATALOG.n5_vocab.items.length;
+    const grammarCount = N5_CATALOG.n5_grammar.items.length;
+    const builderCount = N5_CATALOG.n5_builder.items.length;
     scriptTabsContainer.innerHTML = `
       <button class="script-tab ${currentScript === "n5_vocab" ? "active" : ""}" data-script="n5_vocab">N5 어휘 (${vocabCount})</button>
-      <button class="script-tab ${currentScript === "n5_grammar" ? "active" : ""}" data-script="n5_grammar">N5 문법 (15)</button>
-      <button class="script-tab ${currentScript === "n5_builder" ? "active" : ""}" data-script="n5_builder">N5 어순 (15)</button>
+      <button class="script-tab ${currentScript === "n5_grammar" ? "active" : ""}" data-script="n5_grammar">N5 문법 (${grammarCount})</button>
+      <button class="script-tab ${currentScript === "n5_builder" ? "active" : ""}" data-script="n5_builder">N5 어순 (${builderCount})</button>
     `;
   }
 
