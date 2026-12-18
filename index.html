@@ -2,19 +2,20 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <!-- 모바일 기기 화면 비율에 맞게 자동 조정 -->
+  <!-- 모바일·태블릿 화면 크기에 맞게 비율을 자동 조정 -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>카나스텝 (KanaStep) v2.1 - 홈 대시보드 & JLPT N5</title>
+  <!-- 브라우저 상단 탭에 표시되는 영문 앱 제목 -->
+  <title>KanaStep - 홈 대시보드 & JLPT N5</title>
 
-  <!-- [PWA 설정] 앱 명함(manifest.json), 상단 상태바 테마 색상, 아이콘 연결 -->
+  <!-- [PWA 설정] 앱 명함(manifest.json), 테마 색상, 아이콘 연결 -->
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#1d4ed8">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <!-- 아이폰(iOS)에서 홈 화면에 추가했을 때 사파리 주소창 없이 앱처럼 띄우는 설정 -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="카나스텝">
+  <!-- 아이폰 홈 화면 아이콘 아래에 표시되는 앱 이름 -->
+  <meta name="apple-mobile-web-app-title" content="KanaStep">
 
   <!-- 디자인 스타일시트 연결 -->
   <link rel="stylesheet" href="style.css">
@@ -26,8 +27,17 @@
     <!-- 1. 상단 공통 타이틀 바 -->
     <header class="app-header">
       <div class="title-row">
-        <h1>카나스텝 <span id="versionBadge" class="badge">v2.1 · JLPT N5</span></h1>
-        <button id="resetBtn" class="text-btn" title="모든 학습 기록 초기화">초기화</button>
+        <!-- [변경] 벡터 아이콘(icon.svg) + 영문 KanaStep + 버전 배지 조합 -->
+        <h1 class="brand-title">
+          <img src="./icon.svg" alt="KanaStep 로고" class="brand-icon">
+          <span class="brand-name">KanaStep</span>
+          <span id="versionBadge" class="badge">v2.6 · JLPT N5</span>
+        </h1>
+        <!-- 정보(ℹ️) 버튼과 초기화 버튼을 오른쪽에 나란히 배치 -->
+        <div class="header-actions">
+          <button id="infoBtn" class="icon-info-btn" type="button" title="앱 및 만든 사람 정보" aria-label="앱 정보 보기">ℹ️</button>
+          <button id="resetBtn" class="text-btn" type="button" title="모든 학습 기록 초기화">초기화</button>
+        </div>
       </div>
 
       <!-- 학습실·플래시카드·퀴즈 화면에서만 보이는 레벨/탭/진도율 컨트롤 묶음 -->
@@ -52,7 +62,7 @@
         <div class="progress-box">
           <div class="progress-info">
             <span id="progressLabel">N5 핵심 문법 마스터 진도</span>
-            <strong id="progressText">0 / 15개 (0%)</strong>
+            <strong id="progressText">0 / 30개 (0%)</strong>
           </div>
           <div class="progress-track">
             <div id="progressFill" class="progress-fill" style="width: 0%;"></div>
@@ -90,6 +100,9 @@
           <button class="dday-preset-btn" data-date="2027-12-05" data-label="2027년 2회차 JLPT N4 (예상)">12월 N4 (예상)</button>
           <input type="date" id="examDateInput" class="dday-date-input" value="2027-07-04" aria-label="목표 시험일 직접 선택">
         </div>
+
+        <!-- 남색 D-Day 카드 우측 하단 제작자 서명 디자인 포인트 -->
+        <div class="dday-credit">Built by 안모업</div>
       </section>
 
       <!-- [0-2] 연속 학습일(Streak) & 오늘의 학습 목표 달성률 -->
@@ -388,7 +401,7 @@
       </section>
     </div>
 
-    <!-- 5. 하단 고정 4개 탭 내비게이션 (홈 / 학습실 / 플래시카드 / 퀴즈) -->
+    <!-- 5. 하단 고정 4개 탭 내비게이션 (홈 / 학습실 / 카드 / 퀴즈) -->
     <nav class="bottom-nav four-tabs">
       <button class="nav-item active" data-tab="home">🏠 홈</button>
       <button class="nav-item" data-tab="chart">📖 학습실</button>
@@ -400,13 +413,58 @@
 
   </div>
 
-  <!-- 데이터 파일 4종 -> 동작 코드(app.js) -> PWA 등록 코드(pwa.js) 순서로 실행 -->
+  <!-- ============================================================ -->
+  <!-- [팝업 모달] 앱 및 만든 사람(안모업) 정보 창                  -->
+  <!-- ============================================================ -->
+  <div id="aboutModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="aboutModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <!-- [변경] 아이콘 + 영문 KanaStep + 일본어 부제(かなステップ) -->
+        <h2 id="aboutModalTitle" class="modal-brand-title">
+          <img src="./icon.svg" alt="KanaStep 로고" class="brand-icon small">
+          <span>KanaStep <small class="jp-subtitle">かなステップ</small></span>
+        </h2>
+        <button id="closeAboutBtn" class="modal-close-btn" type="button" aria-label="창 닫기">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="about-row">
+          <span class="about-label">👤 만든 사람</span>
+          <strong class="about-value">안모업</strong>
+        </div>
+
+        <div class="about-row">
+          <span class="about-label">🎯 개발 계기</span>
+          <p class="about-desc">
+            2027년 JLPT N5~N3 독학 합격을 목표로, 직접 일본어를 공부하고 시험에 대비하면서 실전 웹앱 개발 역량까지 함께 키우기 위해 제작했습니다.
+          </p>
+        </div>
+
+        <div class="about-row">
+          <span class="about-label">🛠️ 사용 기술</span>
+          <div class="tech-tags">
+            <span class="tech-tag">HTML5</span>
+            <span class="tech-tag">CSS3</span>
+            <span class="tech-tag">JavaScript</span>
+            <span class="tech-tag">Web Speech API (TTS)</span>
+            <span class="tech-tag">LocalStorage</span>
+            <span class="tech-tag">PWA</span>
+          </div>
+        </div>
+      </div>
+
+      <button id="aboutConfirmBtn" class="quiz-primary-btn" type="button">확인</button>
+    </div>
+  </div>
+
+  <!-- 데이터 파일 5종 -> 핵심 동작(app.js) -> 정보 모달(about.js) -> PWA 등록(pwa.js) 순서로 실행 -->
   <script src="data.js"></script>
   <script src="words_data.js"></script>
   <script src="n5_data.js"></script>
   <script src="n5_vocab_extra.js"></script>
   <script src="n5_expansion_pack2.js"></script>
   <script src="app.js"></script>
+  <script src="about.js"></script>
   <script src="pwa.js"></script>
 </body>
 </html>

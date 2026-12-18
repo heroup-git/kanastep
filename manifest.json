@@ -1,6 +1,6 @@
 {
-  "name": "카나스텝 (KanaStep) - 일본어 & JLPT N5",
-  "short_name": "카나스텝",
+  "name": "KanaStep - 일본어 & JLPT N5",
+  "short_name": "KanaStep",
   "description": "히라가나·가타카나부터 JLPT N5 시험 대비까지 학습하는 일본어 웹앱",
   "start_url": "./index.html",
   "scope": "./",
