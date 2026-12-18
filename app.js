@@ -1,11 +1,11 @@
 /**
  * ============================================================
- * KanaStep v2.8 핵심 동작 코드
- * - [1단계 완성] JLPT N5 어휘 500개(테마·품사 필터) + 기초 한자 100자 전용 탭
- * - [신규] 한자 읽기(問題1) · 한자 표기(問題2) 실전 4지선다 퀴즈 유형
- * - [신규] 전역 후리가나(읽기 힌트) 표시 ON/OFF 토글 (단축키 F, 설정 자동 저장)
- * - [유지] 홈 대시보드, D-Day, Streak, SRS 간격 반복, 오답 노트, 백업·복원,
- *   청음(46자) 인덱스 수정, 퀴즈 중복 카운트 방지, 방향키 탐색
+ * KanaStep v2.9 핵심 동작 코드
+ * - [2단계 완성] 동사·형용사 활용 규칙표(5종) 및 변환 드릴(45종) 탭 신설
+ * - [2단계 완성] JLPT N5 핵심 문법 30개 -> 60개 확충 (n5_grammar_pack2.js 자동 병합)
+ * - [2단계 완성] 실전 별표(★) 문장 배열 30문항 탭 & 問題3 4지선다 퀴즈 추가
+ * - [유지] 어휘 500개, 기초 한자 100자, 후리가나 ON/OFF(F), 홈 대시보드,
+ *   D-Day, Streak, SRS 간격 반복, 오답 노트, 백업·복원, 청음(46자) 인덱스 수정
  * ============================================================
  */
 
@@ -20,7 +20,7 @@ const STORAGE_KEY = "kanastep_progress_v1";
 const WRONG_STORAGE_KEY = "kanastep_wrong_notes_v1";
 const STATS_STORAGE_KEY = "kanastep_stats_v2";
 
-// 학습 설정 및 통계의 초기 기본값 (showFurigana: 후리가나 읽기 표시 여부)
+// 학습 설정 및 통계 초기 기본값 (showFurigana: 후리가나 읽기 표시 여부)
 const DEFAULT_STUDY_STATS = {
   streakDays: 0,
   lastStudyDate: null,
@@ -31,7 +31,7 @@ const DEFAULT_STUDY_STATS = {
   showFurigana: true
 };
 
-// 어휘 테마 태그(영어 키) -> 화면용 한글 배지 이름 사전
+// 어휘 테마 태그(영어 키) -> 화면용 한글 배지 이름 사전(객체)
 const THEME_LABELS = {
   number: "숫자·조수사",
   time: "날짜·시간",
@@ -51,13 +51,17 @@ let studyStats = loadJsonFromStorage(STATS_STORAGE_KEY, DEFAULT_STUDY_STATS);
 
 let currentLevel = "v2";          // 최상위 레벨 ("v1": 입문, "v2": JLPT N5)
 let currentView = "home";         // 하단 탭 ("home", "chart", "flashcard", "quiz")
-let currentScript = "n5_vocab";   // 1차 탭 (v1: hiragana/katakana/words, v2: n5_vocab/n5_kanji/n5_grammar/n5_builder)
+let currentScript = "n5_vocab";   // 1차 탭 (v2: n5_vocab / n5_kanji / n5_conj / n5_grammar / n5_builder / n5_star)
 let currentCategory = "all";      // 2차 세부 분류 탭
 let speechRate = 1.0;             // 발음 속도 (1.0: 보통, 0.7: 천천히)
 let selectedIndexMap = {};        // 탭별로 마지막 선택한 항목 번호 기억
+let conjRuleOpen = false;         // 활용 규칙표 펼침/접힘 상태 스위치
 
 // [N5 어순 조립 상태]
 let builderState = { index: 0, shuffledChunks: [], selectedIndices: [], checked: false };
+
+// [N5 실전 ★ 배열 상태]
+let starState = { index: 0, shuffledChunks: [], slots: [null, null, null, null], checked: false, showKo: false };
 
 // [플래시카드 상태]
 let fcDeck = [];
@@ -107,11 +111,17 @@ const homeV2Cards = document.getElementById("homeV2Cards");
 const homeV1TotalPct = document.getElementById("homeV1TotalPct");
 const homeV1Cards = document.getElementById("homeV1Cards");
 
-// 학습실 요소 연결 (문자 / 단어·문법 / 한자 / 어순 조립)
+// 학습실 요소 연결 (문자 / 단어·문법 / 한자 / 활용 / 어순 / ★ 배열)
+const conjRuleWrap = document.getElementById("conjRuleWrap");
+const conjRuleToggleBtn = document.getElementById("conjRuleToggleBtn");
+const conjRulePanel = document.getElementById("conjRulePanel");
+
 const kanaDetailCard = document.getElementById("kanaDetailCard");
 const wordDetailCard = document.getElementById("wordDetailCard");
 const kanjiDetailCard = document.getElementById("kanjiDetailCard");
+const conjDetailCard = document.getElementById("conjDetailCard");
 const builderStageCard = document.getElementById("builderStageCard");
+const starStageCard = document.getElementById("starStageCard");
 const kanaChartSection = document.getElementById("kanaChartSection");
 const kanjiGridSection = document.getElementById("kanjiGridSection");
 const wordListSection = document.getElementById("wordListSection");
@@ -148,6 +158,17 @@ const kanjiDetailTip = document.getElementById("kanjiDetailTip");
 const kanjiExamplesList = document.getElementById("kanjiExamplesList");
 const kanjiSpeakBtn = document.getElementById("kanjiSpeakBtn");
 
+// 동사·형용사 활용 드릴 상세 카드 요소 연결
+const conjGroupBadge = document.getElementById("conjGroupBadge");
+const conjSrsBadge = document.getElementById("conjSrsBadge");
+const conjDetailReading = document.getElementById("conjDetailReading");
+const conjDetailBase = document.getElementById("conjDetailBase");
+const conjDetailMeaning = document.getElementById("conjDetailMeaning");
+const conjFormsGrid = document.getElementById("conjFormsGrid");
+const conjDetailTip = document.getElementById("conjDetailTip");
+const conjSpeakBtn = document.getElementById("conjSpeakBtn");
+const conjTeSpeakBtn = document.getElementById("conjTeSpeakBtn");
+
 // 어순 조립 요소 연결
 const builderCounter = document.getElementById("builderCounter");
 const builderSrsBadge = document.getElementById("builderSrsBadge");
@@ -160,6 +181,20 @@ const builderSpeakBtn = document.getElementById("builderSpeakBtn");
 const builderFeedback = document.getElementById("builderFeedback");
 const builderPrevBtn = document.getElementById("builderPrevBtn");
 const builderNextBtn = document.getElementById("builderNextBtn");
+
+// 실전 별표(★) 배열 무대 요소 연결
+const starCounter = document.getElementById("starCounter");
+const starSrsBadge = document.getElementById("starSrsBadge");
+const starSentenceFrame = document.getElementById("starSentenceFrame");
+const starToggleKoBtn = document.getElementById("starToggleKoBtn");
+const starKoHint = document.getElementById("starKoHint");
+const starWordBank = document.getElementById("starWordBank");
+const starCheckBtn = document.getElementById("starCheckBtn");
+const starClearBtn = document.getElementById("starClearBtn");
+const starSpeakBtn = document.getElementById("starSpeakBtn");
+const starFeedback = document.getElementById("starFeedback");
+const starPrevBtn = document.getElementById("starPrevBtn");
+const starNextBtn = document.getElementById("starNextBtn");
 
 const progressLabel = document.getElementById("progressLabel");
 const progressText = document.getElementById("progressText");
@@ -193,6 +228,7 @@ const quizResultPanel = document.getElementById("quizResultPanel");
 const quizTargetDesc = document.getElementById("quizTargetDesc");
 const qTypeBtn1 = document.getElementById("qTypeBtn1");
 const qTypeBtn2 = document.getElementById("qTypeBtn2");
+const qTypeBtn3 = document.getElementById("qTypeBtn3");
 const startNormalQuizBtn = document.getElementById("startNormalQuizBtn");
 const startWrongQuizBtn = document.getElementById("startWrongQuizBtn");
 const wrongTotalCount = document.getElementById("wrongTotalCount");
@@ -283,7 +319,7 @@ function shuffleArray(array) {
   return copy;
 }
 
-// 전역 후리가나(읽기 힌트) 표시 버튼 모양 동기화 및 전환 함수
+// 전역 후리가나(읽기 힌트) 표시 버튼 모양 동기화 및 토글
 function syncFuriganaButtonsUI() {
   const isOn = studyStats.showFurigana !== false;
   if (toggleFuriganaBtn) {
@@ -301,12 +337,8 @@ function toggleFurigana() {
   saveStudyStats();
   syncFuriganaButtonsUI();
 
-  // 현재 열린 화면에 읽기 표시 상태를 즉시 반영
-  if (currentView === "chart") {
-    renderStudyRoom();
-  } else if (currentView === "flashcard") {
-    renderFlashcard();
-  }
+  if (currentView === "chart") renderStudyRoom();
+  else if (currentView === "flashcard") renderFlashcard();
 }
 
 // 간격 반복(SRS: 복습 시기를 자동으로 계산해 주는 알고리즘) 저장 함수
@@ -341,12 +373,8 @@ function saveProgress(itemId, score, shouldRecordActivity = true) {
   };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(progressMap));
 
-  if (shouldRecordActivity) {
-    recordDailyActivity();
-  }
-  if (currentView !== "home") {
-    renderCategoryTabs();
-  }
+  if (shouldRecordActivity) recordDailyActivity();
+  if (currentView !== "home") renderCategoryTabs();
   updateDueBannerUI();
 }
 
@@ -368,13 +396,18 @@ function getSrsStatusText(itemId) {
   return `${Math.round(diffHours / 24)}일 후 복습`;
 }
 
-// 현재 모드 판별 도우미 함수들
+// 현재 학습 모드 판별 도우미 함수들
 function isKanaChartMode() {
   return currentLevel === "v1" && (currentScript === "hiragana" || currentScript === "katakana");
 }
-
 function isKanjiMode() {
   return currentLevel === "v2" && currentScript === "n5_kanji";
+}
+function isConjMode() {
+  return currentLevel === "v2" && currentScript === "n5_conj";
+}
+function isStarMode() {
+  return currentLevel === "v2" && currentScript === "n5_star";
 }
 
 // 현재 레벨·탭·세부 분류 필터에 맞는 실제 학습 항목 목록 반환 (빈 칸 null 제외)
@@ -396,8 +429,11 @@ function getCurrentItemsList() {
     if (currentCategory === "katakana") return rawItems.filter((i) => i.tag === "katakana");
     if (currentCategory === "family_demo") return rawItems.filter((i) => i.tag === "family" || i.tag === "demo");
   }
-  if (currentScript === "n5_kanji") {
-    if (currentCategory !== "all") return rawItems.filter((i) => i.group === currentCategory);
+  if (currentScript === "n5_kanji" && currentCategory !== "all") {
+    return rawItems.filter((i) => i.group === currentCategory);
+  }
+  if (currentScript === "n5_conj" && currentCategory !== "all") {
+    return rawItems.filter((i) => i.group === currentCategory);
   }
   return rawItems;
 }
@@ -409,8 +445,10 @@ function getCurrentScriptLabel() {
     words: "기초 단어",
     n5_vocab: "N5 어휘·표현",
     n5_kanji: "N5 기초 한자",
+    n5_conj: "N5 동사·형용사 활용",
     n5_grammar: "N5 핵심 문법",
-    n5_builder: "N5 어순 조립"
+    n5_builder: "N5 어순 조립",
+    n5_star: "N5 실전 ★ 배열"
   };
   return labels[currentScript] || "";
 }
@@ -425,9 +463,7 @@ function getSelectedItem() {
 
   if (isKanaChartMode()) {
     const rawItems = KANA_CATALOG[currentScript].categories[currentCategory].items;
-    if (rawItems[idx] && rawItems[idx].char !== null) {
-      return rawItems[idx];
-    }
+    if (rawItems[idx] && rawItems[idx].char !== null) return rawItems[idx];
     return rawItems.find((item) => item.char !== null);
   }
 
@@ -435,15 +471,46 @@ function getSelectedItem() {
   return items[idx] || items[0];
 }
 
+// 활용 항목의 て형/연결형 1개를 안전하게 찾는 도우미 함수
+function getConjTeForm(item) {
+  if (!item || !item.forms) return null;
+  return item.forms.find((f) => f.label.includes("て") || f.label.includes("연결")) || item.forms[0];
+}
+
+// 실전 ★ 문장 배열의 ＿ ＿ ★ ＿ HTML 프레임을 만드는 도우미 함수
+function buildStarFrameHtml(item) {
+  const slotsHtml = item.chunks
+    .map((_, i) =>
+      i === item.starIndex
+        ? `<span class="q-star-slot is-star">★</span>`
+        : `<span class="q-star-slot">＿</span>`
+    )
+    .join(" ");
+  const periodCls = item.suffix === "。" ? " is-period" : "";
+  return `<div class="quiz-star-frame"><span>${item.prefix}</span> ${slotsHtml} <span class="star-fixed-text${periodCls}">${item.suffix}</span></div>`;
+}
+
 // 항목 유형에 관계없이 음성으로 읽어 줄 정확한 일본어 텍스트 추출
 function getSpeakableText(item) {
   if (!item) return "";
-  if (item.kanji) {
-    return item.examples && item.examples[0] ? item.examples[0].reading : item.kanji;
-  }
+  if (item.forms) return item.reading;
+  if (item.starIndex !== undefined) return item.reading;
+  if (item.kanji) return item.examples && item.examples[0] ? item.examples[0].reading : item.kanji;
   if (item.chunks) return item.reading;
   if (item.pattern) return item.exampleReading || item.example;
   if (item.reading) return item.reading;
+  return item.char || "";
+}
+
+// 오답 노트 카드·퀴즈 결과 칩에 보여 줄 짧은 대표 제목 반환
+function getItemDisplayTitle(item) {
+  if (!item) return "";
+  if (item.forms) return item.base;
+  if (item.starIndex !== undefined) return `★ ${item.chunks[item.starIndex]}`;
+  if (item.kanji) return item.kanji;
+  if (item.pattern) return item.pattern;
+  if (item.word) return item.word;
+  if (item.chunks) return item.chunks.join("");
   return item.char || "";
 }
 
@@ -471,15 +538,15 @@ function speakJapanese(text) {
 /**
  * ============================================================
  * [기능] 학습 기록 백업(파일 저장) & 복원(파일 불러오기)
- * - Blob(블롭): 글자 데이터를 실제 다운로드 파일로 포장해 주는 브라우저 도구
- * - FileReader(파일 리더): 사용자가 고른 파일 속 내용을 읽어오는 도구
+ * - Blob(블롭): 글자 데이터를 실제 다운로드 파일로 포장해 주는 도구
+ * - FileReader(파일 리더): 선택한 파일 내용을 읽어 오는 도구
  * ============================================================
  */
 
 function exportBackupData() {
   const backupPayload = {
     app: "KanaStep",
-    version: "2.8",
+    version: "2.9",
     exportedAt: new Date().toISOString(),
     progressMap: progressMap,
     wrongNotesMap: wrongNotesMap,
@@ -506,7 +573,6 @@ function importBackupFile(file) {
   reader.onload = (event) => {
     try {
       const parsed = JSON.parse(event.target.result);
-
       if (!parsed || typeof parsed.progressMap !== "object") {
         alert("올바른 KanaStep 백업 파일(.json)이 아닙니다.");
         return;
@@ -517,16 +583,10 @@ function importBackupFile(file) {
       const streak = parsed.studyStats && parsed.studyStats.streakDays ? parsed.studyStats.streakDays : 0;
 
       const ok = confirm(
-        `백업 파일을 불러올까요?
-
-` +
-        `• 학습 기록: ${itemCount}개 항목
-` +
-        `• 오답 노트: ${wrongCount}개 항목
-` +
-        `• 연속 학습일: ${streak}일
-
-` +
+        `백업 파일을 불러올까요?\n\n` +
+        `• 학습 기록: ${itemCount}개 항목\n` +
+        `• 오답 노트: ${wrongCount}개 항목\n` +
+        `• 연속 학습일: ${streak}일\n\n` +
         `※ 현재 기기의 기록은 선택한 백업 파일 내용으로 교체됩니다.`
       );
       if (!ok) return;
@@ -595,8 +655,10 @@ function getDashboardSectionsData() {
   const v2Sections = [
     { level: "v2", script: "n5_vocab", name: "N5 빈출 어휘·표현", items: N5_CATALOG.n5_vocab.items, unit: "개" },
     ...(N5_CATALOG.n5_kanji ? [{ level: "v2", script: "n5_kanji", name: "N5 기초 한자", items: N5_CATALOG.n5_kanji.items, unit: "자" }] : []),
+    ...(N5_CATALOG.n5_conj ? [{ level: "v2", script: "n5_conj", name: "N5 동사·형용사 활용", items: N5_CATALOG.n5_conj.items, unit: "종" }] : []),
     { level: "v2", script: "n5_grammar", name: "N5 핵심 문법 패턴", items: N5_CATALOG.n5_grammar.items, unit: "개" },
-    { level: "v2", script: "n5_builder", name: "N5 문장 어순 조립", items: N5_CATALOG.n5_builder.items, unit: "문항" }
+    { level: "v2", script: "n5_builder", name: "N5 문장 어순 조립", items: N5_CATALOG.n5_builder.items, unit: "문항" },
+    ...(N5_CATALOG.n5_star ? [{ level: "v2", script: "n5_star", name: "N5 실전 ★ 배열", items: N5_CATALOG.n5_star.items, unit: "문항" }] : [])
   ];
 
   return {
@@ -663,9 +725,10 @@ function renderHomeDashboard() {
     homeCtaSub.textContent = "기억이 흐려지기 전에 간격 반복(SRS) 플래시카드로 바로 복습하세요.";
     homeStartReviewBtn.textContent = `🔥 오늘의 복습 시작하기 (${totalDueCount}개)`;
   } else {
-    const kanjiCnt = N5_CATALOG.n5_kanji ? N5_CATALOG.n5_kanji.items.length : 0;
+    const conjCnt = N5_CATALOG.n5_conj ? N5_CATALOG.n5_conj.items.length : 0;
+    const starCnt = N5_CATALOG.n5_star ? N5_CATALOG.n5_star.items.length : 0;
     homeCtaTitle.textContent = "🎯 JLPT N5 공부를 이어서 진행해 볼까요?";
-    homeCtaSub.textContent = `어휘 ${N5_CATALOG.n5_vocab.items.length}개 · 한자 ${kanjiCnt}자 · 문법 ${N5_CATALOG.n5_grammar.items.length}종으로 완벽 대비하세요.`;
+    homeCtaSub.textContent = `어휘 ${N5_CATALOG.n5_vocab.items.length} · 활용 ${conjCnt} · 문법 ${N5_CATALOG.n5_grammar.items.length} · ★ 배열 ${starCnt}문항으로 대비하세요.`;
     homeStartReviewBtn.textContent = "🚀 JLPT N5 학습 바로 시작하기";
   }
 
@@ -742,7 +805,7 @@ function renderTopNavigation() {
   levelV2Btn.classList.toggle("active", currentLevel === "v2");
 
   if (currentLevel === "v1") {
-    versionBadge.textContent = "v2.8 · 입문";
+    versionBadge.textContent = "v2.9 · 입문";
     versionBadge.classList.add("v1-mode");
     scriptTabsContainer.className = "script-tabs";
     scriptTabsContainer.innerHTML = `
@@ -751,19 +814,24 @@ function renderTopNavigation() {
       <button class="script-tab ${currentScript === "words" ? "active" : ""}" type="button" data-script="words">기초 단어 (100)</button>
     `;
   } else {
-    versionBadge.textContent = "v2.8 · JLPT N5";
+    versionBadge.textContent = "v2.9 · JLPT N5";
     versionBadge.classList.remove("v1-mode");
     const vocabCount = N5_CATALOG.n5_vocab.items.length;
     const kanjiCount = N5_CATALOG.n5_kanji ? N5_CATALOG.n5_kanji.items.length : 0;
+    const conjCount = N5_CATALOG.n5_conj ? N5_CATALOG.n5_conj.items.length : 0;
     const grammarCount = N5_CATALOG.n5_grammar.items.length;
     const builderCount = N5_CATALOG.n5_builder.items.length;
+    const starCount = N5_CATALOG.n5_star ? N5_CATALOG.n5_star.items.length : 0;
 
-    scriptTabsContainer.className = "script-tabs four-cols";
+    // 모바일 3x2, 태블릿/PC 6열 가로 정렬
+    scriptTabsContainer.className = "script-tabs six-tabs";
     scriptTabsContainer.innerHTML = `
       <button class="script-tab ${currentScript === "n5_vocab" ? "active" : ""}" type="button" data-script="n5_vocab">어휘 (${vocabCount})</button>
       <button class="script-tab ${currentScript === "n5_kanji" ? "active" : ""}" type="button" data-script="n5_kanji">한자 (${kanjiCount})</button>
+      <button class="script-tab ${currentScript === "n5_conj" ? "active" : ""}" type="button" data-script="n5_conj">활용 (${conjCount})</button>
       <button class="script-tab ${currentScript === "n5_grammar" ? "active" : ""}" type="button" data-script="n5_grammar">문법 (${grammarCount})</button>
       <button class="script-tab ${currentScript === "n5_builder" ? "active" : ""}" type="button" data-script="n5_builder">어순 (${builderCount})</button>
+      <button class="script-tab ${currentScript === "n5_star" ? "active" : ""}" type="button" data-script="n5_star">★ 배열 (${starCount})</button>
     `;
   }
 
@@ -800,22 +868,15 @@ function renderCategoryTabs() {
   } else if (currentScript === "n5_vocab") {
     categoryTabsContainer.className = "category-tabs wrap-tabs";
     const allItems = N5_CATALOG.n5_vocab.items;
-    const nounCnt = allItems.filter((i) => i.pos === "명사").length;
-    const verbCnt = allItems.filter((i) => i.pos === "동사").length;
-    const adjCnt = allItems.filter((i) => ["い형용사", "な형용사", "부사", "접속사", "표현"].includes(i.pos)).length;
-    const numTimeCnt = allItems.filter((i) => i.tag === "number" || i.tag === "time").length;
-    const kataCnt = allItems.filter((i) => i.tag === "katakana").length;
-    const famDemoCnt = allItems.filter((i) => i.tag === "family" || i.tag === "demo").length;
     const dueCnt = allItems.filter((i) => isItemDueForReview(i.id)).length;
-
     const cats = [
       { key: "all", label: `전체 (${allItems.length})` },
-      { key: "noun", label: `명사 (${nounCnt})` },
-      { key: "verb", label: `동사 (${verbCnt})` },
-      { key: "adj_adv", label: `형용·부사 (${adjCnt})` },
-      { key: "num_time", label: `숫자·시간 (${numTimeCnt})` },
-      { key: "katakana", label: `외래어 (${kataCnt})` },
-      { key: "family_demo", label: `가족·지시 (${famDemoCnt})` },
+      { key: "noun", label: `명사 (${allItems.filter((i) => i.pos === "명사").length})` },
+      { key: "verb", label: `동사 (${allItems.filter((i) => i.pos === "동사").length})` },
+      { key: "adj_adv", label: `형용·부사 (${allItems.filter((i) => ["い형용사", "な형용사", "부사", "접속사", "표현"].includes(i.pos)).length})` },
+      { key: "num_time", label: `숫자·시간 (${allItems.filter((i) => i.tag === "number" || i.tag === "time").length})` },
+      { key: "katakana", label: `외래어 (${allItems.filter((i) => i.tag === "katakana").length})` },
+      { key: "family_demo", label: `가족·지시 (${allItems.filter((i) => i.tag === "family" || i.tag === "demo").length})` },
       { key: "due", label: `⏰ 복습 (${dueCnt})` }
     ];
     categoryTabsContainer.innerHTML = cats
@@ -832,6 +893,22 @@ function renderCategoryTabs() {
       { key: "person_body", label: `사람·신체 (${allItems.filter((i) => i.group === "person_body").length})` },
       { key: "action_adj", label: `동사·형용 (${allItems.filter((i) => i.group === "action_adj").length})` },
       { key: "life_school", label: `생활·학교 (${allItems.filter((i) => i.group === "life_school").length})` },
+      { key: "due", label: `⏰ 복습 (${dueCnt})` }
+    ];
+    categoryTabsContainer.innerHTML = cats
+      .map((c) => `<button class="category-tab ${currentCategory === c.key ? "active" : ""}" type="button" data-category="${c.key}">${c.label}</button>`)
+      .join("");
+  } else if (currentScript === "n5_conj") {
+    categoryTabsContainer.className = "category-tabs wrap-tabs";
+    const allItems = N5_CATALOG.n5_conj ? N5_CATALOG.n5_conj.items : [];
+    const dueCnt = allItems.filter((i) => isItemDueForReview(i.id)).length;
+    const cats = [
+      { key: "all", label: `전체 (${allItems.length})` },
+      { key: "v1", label: `1그룹 (${allItems.filter((i) => i.group === "v1").length})` },
+      { key: "v2", label: `2그룹 (${allItems.filter((i) => i.group === "v2").length})` },
+      { key: "v3", label: `3그룹 (${allItems.filter((i) => i.group === "v3").length})` },
+      { key: "adj_i", label: `い형 (${allItems.filter((i) => i.group === "adj_i").length})` },
+      { key: "adj_na", label: `な·명 (${allItems.filter((i) => i.group === "adj_na").length})` },
       { key: "due", label: `⏰ 복습 (${dueCnt})` }
     ];
     categoryTabsContainer.innerHTML = cats
@@ -863,7 +940,14 @@ function updateProgressUI() {
   const totalCount = baseItems.length;
   const masteredCount = baseItems.filter((item) => progressMap[item.id] && progressMap[item.id].score === 2).length;
   const percent = totalCount > 0 ? Math.round((masteredCount / totalCount) * 100) : 0;
-  const unit = currentScript === "n5_kanji" || isKanaChartMode() ? "자" : currentScript === "n5_builder" ? "문항" : "개";
+  const unit =
+    currentScript === "n5_kanji" || isKanaChartMode()
+      ? "자"
+      : currentScript === "n5_conj"
+      ? "종"
+      : currentScript === "n5_builder" || currentScript === "n5_star"
+      ? "문항"
+      : "개";
 
   progressLabel.textContent = `${getCurrentScriptLabel()} 마스터 진도`;
   progressText.textContent = `${masteredCount} / ${totalCount}${unit} (${percent}%)`;
@@ -873,15 +957,18 @@ function updateProgressUI() {
 
 /**
  * ============================================================
- * [화면 1] 학습실 (문자 차트 / 한자 도감 / 단어·문법 / 어순 조립)
+ * [화면 1] 학습실 (문자 / 한자 / 활용 / 어휘·문법 / 어순 / ★ 배열)
  * ============================================================
  */
 
 function renderStudyRoom() {
+  conjRuleWrap.classList.add("hidden");
   kanaDetailCard.classList.add("hidden");
   wordDetailCard.classList.add("hidden");
   kanjiDetailCard.classList.add("hidden");
+  conjDetailCard.classList.add("hidden");
   builderStageCard.classList.add("hidden");
+  starStageCard.classList.add("hidden");
   kanaChartSection.classList.add("hidden");
   kanjiGridSection.classList.add("hidden");
   wordListSection.classList.add("hidden");
@@ -893,6 +980,14 @@ function renderStudyRoom() {
   } else if (isKanjiMode()) {
     kanjiGridSection.classList.remove("hidden");
     selectKanjiByIndex(selectedIndexMap[getTabKey()] || 0);
+  } else if (isConjMode()) {
+    conjRuleWrap.classList.remove("hidden");
+    renderConjRules();
+    wordListSection.classList.remove("hidden");
+    selectConjByIndex(selectedIndexMap[getTabKey()] || 0);
+  } else if (isStarMode()) {
+    starStageCard.classList.remove("hidden");
+    loadStarPuzzle(starState.index);
   } else if (currentLevel === "v2" && currentScript === "n5_builder") {
     builderStageCard.classList.remove("hidden");
     loadBuilderPuzzle(builderState.index);
@@ -900,6 +995,61 @@ function renderStudyRoom() {
     wordListSection.classList.remove("hidden");
     selectListItemByIndex(selectedIndexMap[getTabKey()] || 0);
   }
+}
+
+// [1-0] 동사·형용사 활용 규칙표 렌더링
+function renderConjRules() {
+  if (typeof N5_CONJ_RULES === "undefined") return;
+  conjRuleToggleBtn.textContent = conjRuleOpen
+    ? "📕 동사·형용사 활용 규칙표 접기"
+    : "📘 동사·형용사 활용 규칙표 보기";
+  conjRulePanel.classList.toggle("hidden", !conjRuleOpen);
+  if (!conjRuleOpen) return;
+
+  const targetRules =
+    currentCategory === "all" || currentCategory === "due"
+      ? N5_CONJ_RULES
+      : N5_CONJ_RULES.filter((r) => r.group === currentCategory);
+
+  conjRulePanel.innerHTML = targetRules
+    .map((rule) => {
+      const rowsHtml = rule.rows
+        .map(
+          (row) => `
+          <tr>
+            <td><strong>${row.pattern}</strong></td>
+            <td>${row.te}</td>
+            <td>${row.masu}</td>
+            <td>${row.nai}</td>
+            <td>${row.ex}</td>
+          </tr>`
+        )
+        .join("");
+
+      return `
+        <article class="conj-rule-card">
+          <div class="conj-rule-head">
+            <h4 class="conj-rule-title">${rule.title}</h4>
+            <span class="conj-rule-badge">${rule.badge}</span>
+          </div>
+          <p class="conj-rule-summary">${rule.summary}</p>
+          <div class="conj-rule-scroll">
+            <table class="conj-rule-table">
+              <thead>
+                <tr>
+                  <th>구분</th>
+                  <th>て형 / 긍정</th>
+                  <th>ます / 부정</th>
+                  <th>ない / 연결</th>
+                  <th>대표 예시</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        </article>`;
+    })
+    .join("");
 }
 
 // [1-A] v1 50음도 표 그리기
@@ -959,7 +1109,7 @@ function selectCharacterByIndex(index, shouldScroll = false) {
   }
 }
 
-// [1-B] [신규] N5 기초 한자 5열 타일 그리드 & 상세 카드 렌더링
+// [1-B] N5 기초 한자 5열 타일 그리드 & 상세 카드 렌더링
 function renderKanjiGrid() {
   const items = getCurrentItemsList();
   const currentIndex = selectedIndexMap[getTabKey()] || 0;
@@ -1013,7 +1163,6 @@ function selectKanjiByIndex(index, shouldScroll = false) {
   const safeIndex = Math.min(index, items.length - 1);
   const item = items[safeIndex];
   selectedIndexMap[getTabKey()] = safeIndex;
-
   const showFuri = studyStats.showFurigana !== false;
 
   kanjiDetailChar.textContent = item.kanji;
@@ -1025,7 +1174,6 @@ function selectKanjiByIndex(index, shouldScroll = false) {
   kanjiKunyomi.textContent = showFuri ? item.kunyomi : item.kunyomi.split(" (")[0];
   kanjiDetailTip.textContent = `💡 암기·비교 팁: ${item.tip}`;
 
-  // 대표 예시 단어 버튼 (후리가나 ON일 때 읽기 표시, 클릭 시 발음 재생)
   kanjiExamplesList.innerHTML = "";
   (item.examples || []).forEach((ex) => {
     const chip = document.createElement("button");
@@ -1049,7 +1197,55 @@ function selectKanjiByIndex(index, shouldScroll = false) {
   }
 }
 
-// [1-C] v1 기초 단어 & v2 N5 어휘(500)·문법(30) 목록 렌더링
+// [1-C] 동사·형용사 활용 드릴 상세 카드 선택 및 표시
+function selectConjByIndex(index, shouldScroll = false) {
+  const items = getCurrentItemsList();
+  if (items.length === 0) {
+    conjDetailCard.classList.add("hidden");
+    renderItemList();
+    return;
+  }
+
+  conjDetailCard.classList.remove("hidden");
+  const safeIndex = Math.min(index, items.length - 1);
+  const item = items[safeIndex];
+  selectedIndexMap[getTabKey()] = safeIndex;
+  const showFuri = studyStats.showFurigana !== false;
+
+  conjGroupBadge.textContent = item.groupLabel;
+  conjSrsBadge.textContent = getSrsStatusText(item.id);
+  conjSrsBadge.classList.toggle("is-due", isItemDueForReview(item.id));
+  conjDetailReading.textContent = item.reading;
+  conjDetailReading.classList.toggle("hidden", !showFuri);
+  conjDetailBase.textContent = item.base;
+  conjDetailMeaning.textContent = item.meaning;
+  conjDetailTip.textContent = `💡 ${item.tip}`;
+
+  // 활용 변화 버튼 목록 (터치하면 각 변형 발음 재생)
+  conjFormsGrid.innerHTML = "";
+  (item.forms || []).forEach((fm) => {
+    const btn = document.createElement("button");
+    btn.className = "conj-form-chip";
+    btn.type = "button";
+    btn.innerHTML = `
+      <span class="cf-label">${fm.label}</span>
+      <span class="cf-text">${fm.text}</span>
+      ${showFuri ? `<span class="cf-read">${fm.reading}</span>` : ""}
+    `;
+    btn.addEventListener("click", () => speakJapanese(fm.reading));
+    conjFormsGrid.appendChild(btn);
+  });
+
+  syncScoreButtons(item.id);
+  renderItemList();
+
+  if (shouldScroll) {
+    const selectedEl = wordListSection.querySelector(".word-row-card.selected");
+    if (selectedEl) selectedEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+}
+
+// [1-D] v1 기초 단어 · v2 N5 어휘(500) · 문법(60) · 활용(45) 공용 목록 렌더링
 function renderItemList() {
   const items = getCurrentItemsList();
   const currentIndex = selectedIndexMap[getTabKey()] || 0;
@@ -1078,14 +1274,22 @@ function renderItemList() {
     if (score > 0) row.classList.add(`status-${score}`);
     if (index === currentIndex) row.classList.add("selected");
 
-    const titleText = item.pattern || item.word;
+    let titleText = "";
     let subText = "";
-    if (item.pattern) {
+    if (item.forms) {
+      titleText = item.base;
+      const teObj = getConjTeForm(item);
+      subText = showFuri
+        ? `${item.reading} · ${teObj ? teObj.text : ""} · ${item.groupLabel}`
+        : `${item.groupLabel} · ${getSrsStatusText(item.id)}`;
+    } else if (item.pattern) {
+      titleText = item.pattern;
       subText = `${item.example} · ${getSrsStatusText(item.id)}`;
-    } else if (showFuri) {
-      subText = `${item.reading} (${item.ko}) · ${getSrsStatusText(item.id)}`;
     } else {
-      subText = `${item.pos ? "N5 " + item.pos + " · " : ""}${getSrsStatusText(item.id)}`;
+      titleText = item.word;
+      subText = showFuri
+        ? `${item.reading} (${item.ko}) · ${getSrsStatusText(item.id)}`
+        : `${item.pos ? "N5 " + item.pos + " · " : ""}${getSrsStatusText(item.id)}`;
     }
 
     row.innerHTML = `
@@ -1096,7 +1300,8 @@ function renderItemList() {
       <div class="word-row-right">${item.meaning}</div>
     `;
     row.addEventListener("click", () => {
-      selectListItemByIndex(index);
+      if (item.forms) selectConjByIndex(index);
+      else selectListItemByIndex(index);
       speakJapanese(getSpeakableText(item));
     });
     wordListSection.appendChild(row);
@@ -1105,7 +1310,6 @@ function renderItemList() {
 
 function selectListItemByIndex(index, shouldScroll = false) {
   const items = getCurrentItemsList();
-
   if (items.length === 0) {
     wordDetailCard.classList.add("hidden");
     renderItemList();
@@ -1141,7 +1345,6 @@ function selectListItemByIndex(index, shouldScroll = false) {
       wordThemeBadge.classList.add("hidden");
     }
 
-    // 후리가나 토글이 ON이면 읽기·로마자·한글 발음을 보여 주고, OFF이면 한자만 남겨 실전 연습
     if (showFuri) {
       wordDetailReading.textContent = item.word !== item.reading ? item.reading : "가나 표기";
       wordDetailReading.classList.remove("hidden");
@@ -1157,7 +1360,6 @@ function selectListItemByIndex(index, shouldScroll = false) {
     grammarTipBox.classList.add("hidden");
   }
 
-  // 예문 읽기(후리가나) 표시 제어
   if (showFuri && item.exampleReading) {
     wordExampleReading.textContent = item.exampleReading;
     wordExampleReading.classList.remove("hidden");
@@ -1183,7 +1385,7 @@ function syncScoreButtons(itemId) {
   });
 }
 
-// PC 학습실 키보드 방향키(←↑↓→) 탐색 (50음도·한자 그리드·단어 목록 모두 지원)
+// PC 학습실 키보드 방향키(←↑↓→) 탐색
 function moveStudySelectionByArrow(arrowKey) {
   if (isKanaChartMode()) {
     const categoryData = KANA_CATALOG[currentScript].categories[currentCategory];
@@ -1242,12 +1444,13 @@ function moveStudySelectionByArrow(arrowKey) {
   else if (arrowKey === "ArrowUp" || arrowKey === "ArrowLeft") next = Math.max(cur - 1, 0);
 
   if (next !== cur) {
-    selectListItemByIndex(next, true);
+    if (isConjMode()) selectConjByIndex(next, true);
+    else selectListItemByIndex(next, true);
     speakJapanese(getSpeakableText(items[next]));
   }
 }
 
-// [1-D] JLPT N5 어순 조립 훈련
+// [1-E] JLPT N5 어순 조립 훈련 (한→일 15문항)
 function loadBuilderPuzzle(index) {
   const items = getCurrentItemsList();
   if (items.length === 0) {
@@ -1360,9 +1563,158 @@ function checkBuilderAnswer() {
   renderBuilderUI();
 }
 
+// [1-F] JLPT N5 실전 별표(★) 문장 배열 훈련 (30문항)
+function loadStarPuzzle(index) {
+  const items = getCurrentItemsList();
+  if (items.length === 0) {
+    starCounter.textContent = "문항 0 / 0";
+    starSrsBadge.textContent = "완료";
+    starSentenceFrame.innerHTML = `<span style="font-size:0.86rem;color:#64748b;">복습할 문항이 없습니다! 상단에서 '전체 목록'을 선택해 보세요.</span>`;
+    starWordBank.innerHTML = "";
+    starKoHint.classList.add("hidden");
+    starFeedback.classList.add("hidden");
+    starSpeakBtn.disabled = true;
+    starSpeakBtn.textContent = "🔒 발음 듣기";
+    return;
+  }
+
+  const safeIndex = ((index % items.length) + items.length) % items.length;
+  const puzzle = items[safeIndex];
+  let shuffled = shuffleArray(puzzle.chunks);
+  if (shuffled.join("") === puzzle.chunks.join("")) {
+    shuffled = [...puzzle.chunks].reverse();
+  }
+
+  starState = { index: safeIndex, shuffledChunks: shuffled, slots: [null, null, null, null], checked: false, showKo: false };
+  renderStarUI();
+}
+
+function renderStarUI() {
+  const items = getCurrentItemsList();
+  if (items.length === 0) return;
+  const puzzle = items[starState.index];
+
+  starCounter.textContent = `문항 ${starState.index + 1} / ${items.length}`;
+  starSrsBadge.textContent = getSrsStatusText(puzzle.id);
+  starSrsBadge.classList.toggle("is-due", isItemDueForReview(puzzle.id));
+
+  // 뜻 힌트 버튼 및 문구 (기본은 실전 감각을 위해 숨김)
+  starToggleKoBtn.textContent = starState.showKo ? "🇰🇷 뜻 힌트 숨기기" : "🇰🇷 뜻 힌트 보기";
+  starKoHint.textContent = puzzle.ko;
+  starKoHint.classList.toggle("hidden", !starState.showKo);
+
+  // 4개 빈칸 프레임 (prefix [ _ ] [ _ ] [ ★ ] [ _ ] suffix) 생성
+  starSentenceFrame.innerHTML = "";
+  const preSpan = document.createElement("span");
+  preSpan.className = "star-fixed-text";
+  preSpan.textContent = puzzle.prefix;
+  starSentenceFrame.appendChild(preSpan);
+
+  starState.slots.forEach((chosenIdx, slotPos) => {
+    const slotBtn = document.createElement("button");
+    slotBtn.type = "button";
+    slotBtn.className = "star-slot-btn";
+    if (slotPos === puzzle.starIndex) slotBtn.classList.add("is-star");
+    if (chosenIdx !== null) {
+      slotBtn.classList.add("is-filled");
+      slotBtn.textContent = starState.shuffledChunks[chosenIdx];
+    } else {
+      slotBtn.textContent = slotPos === puzzle.starIndex ? "★" : "＿";
+    }
+    slotBtn.disabled = starState.checked || chosenIdx === null;
+    slotBtn.addEventListener("click", () => {
+      if (starState.checked || chosenIdx === null) return;
+      starState.slots[slotPos] = null;
+      renderStarUI();
+    });
+    starSentenceFrame.appendChild(slotBtn);
+  });
+
+  const sufSpan = document.createElement("span");
+  sufSpan.className = puzzle.suffix === "。" ? "star-fixed-text is-period" : "star-fixed-text";
+  sufSpan.textContent = puzzle.suffix;
+  starSentenceFrame.appendChild(sufSpan);
+
+  // 선택할 4개 조각 버튼
+  starWordBank.innerHTML = "";
+  starState.shuffledChunks.forEach((chunkText, chunkIdx) => {
+    const isUsed = starState.slots.includes(chunkIdx);
+    const btn = document.createElement("button");
+    btn.className = "word-chip-btn";
+    btn.type = "button";
+    btn.textContent = `${chunkIdx + 1}. ${chunkText}`;
+    btn.disabled = isUsed || starState.checked;
+    btn.addEventListener("click", () => {
+      if (isUsed || starState.checked) return;
+      const emptyPos = starState.slots.indexOf(null);
+      if (emptyPos !== -1) {
+        starState.slots[emptyPos] = chunkIdx;
+        renderStarUI();
+      }
+    });
+    starWordBank.appendChild(btn);
+  });
+
+  if (!starState.checked) {
+    starFeedback.classList.add("hidden");
+    starSpeakBtn.disabled = true;
+    starSpeakBtn.textContent = "🔒 발음 듣기";
+  } else {
+    starSpeakBtn.disabled = false;
+    starSpeakBtn.textContent = "🔊 발음 듣기";
+  }
+}
+
+function checkStarAnswer() {
+  const items = getCurrentItemsList();
+  if (items.length === 0 || starState.checked) return;
+  const puzzle = items[starState.index];
+
+  if (starState.slots.includes(null)) {
+    alert("4개 빈칸을 모두 채운 뒤 정답을 확인해 주세요!");
+    return;
+  }
+
+  starState.checked = true;
+  starState.showKo = true;
+  const userOrder = starState.slots.map((idx) => starState.shuffledChunks[idx]);
+  const fullMatch = userOrder.join("") === puzzle.chunks.join("");
+  const starWord = puzzle.chunks[puzzle.starIndex];
+  const fullSentence = `${puzzle.prefix}${puzzle.chunks.join("")}${puzzle.suffix}`;
+  const readingHtml = studyStats.showFurigana !== false ? `<span style="color:#2563eb;font-weight:700;">${puzzle.reading}</span><br>` : "";
+
+  speakJapanese(puzzle.reading);
+  starFeedback.classList.remove("hidden", "is-correct", "is-wrong");
+
+  if (fullMatch) {
+    starFeedback.classList.add("is-correct");
+    saveProgress(puzzle.id, 2);
+    starFeedback.innerHTML =
+      `<div class="quiz-feedback-title">⭕ 정답입니다! ★ = 「${starWord}」</div>` +
+      `<p class="quiz-feedback-tip"><strong>완성:</strong> ${fullSentence}<br>${readingHtml}<strong>뜻:</strong> ${puzzle.ko}<br>💡 ${puzzle.tip}</p>`;
+  } else {
+    starFeedback.classList.add("is-wrong");
+    saveProgress(puzzle.id, 1);
+    const existing = wrongNotesMap[puzzle.id];
+    wrongNotesMap[puzzle.id] = {
+      ...puzzle,
+      scriptLabel: "N5 실전 ★ 배열",
+      wrongCount: existing ? existing.wrongCount + 1 : 1,
+      updatedAt: Date.now()
+    };
+    saveWrongNotes();
+    starFeedback.innerHTML =
+      `<div class="quiz-feedback-title">❌ 정답 어순: ${fullSentence} (★ = 「${starWord}」)</div>` +
+      `<p class="quiz-feedback-tip">${readingHtml}<strong>뜻:</strong> ${puzzle.ko}<br>💡 ${puzzle.tip}</p>`;
+  }
+
+  updateProgressUI();
+  renderStarUI();
+}
+
 /**
  * ============================================================
- * [화면 2] 3D 플래시카드 & SRS 복습 엔진 (한자 카드 지원 포함)
+ * [화면 2] 3D 플래시카드 & SRS 복습 엔진 (활용·★ 배열 포함)
  * ============================================================
  */
 
@@ -1380,7 +1732,7 @@ function buildFlashcardDeck(shouldShuffle = false) {
   fcIndex = 0;
   fcIsFlipped = false;
 
-  const showHintBtn = currentScript === "words" || currentScript === "n5_vocab" || currentScript === "n5_kanji";
+  const showHintBtn = ["words", "n5_vocab", "n5_kanji", "n5_conj"].includes(currentScript);
   fcToggleReadingBtn.classList.toggle("hidden", !showHintBtn);
   syncFuriganaButtonsUI();
   renderFlashcard();
@@ -1407,8 +1759,32 @@ function renderFlashcard() {
   fcStatusBadge.textContent = statusLabels[score];
   fcStatusBadge.className = `fc-status-badge status-${score}`;
 
-  if (card.kanji) {
-    // [신규] N5 기초 한자 플래시카드
+  // 별표(★) 카드는 앞면에서 정답 스포일러 방지를 위해 발음 버튼 잠금
+  const lockFrontSpeak = card.starIndex !== undefined && !fcIsFlipped;
+  fcFrontSpeakBtn.disabled = lockFrontSpeak;
+  fcFrontSpeakBtn.innerHTML = lockFrontSpeak ? "🔒 뒤집고 발음 듣기" : `🔊 발음 듣기 <kbd>R</kbd>`;
+
+  if (card.forms) {
+    fcFrontSub.textContent = showFuri ? `${card.groupLabel} · ${card.reading}` : card.groupLabel;
+    fcFrontSub.classList.remove("hidden");
+    fcFrontChar.textContent = card.base;
+    fcFrontChar.className = "fc-front-char word-size";
+    fcBackChar.textContent = `${card.base} (${card.groupLabel})`;
+    fcBackReading.textContent = card.meaning;
+    const formsText = card.forms
+      .map((f) => `<strong>${f.label}:</strong> ${f.text}${showFuri ? ` (${f.reading})` : ""}`)
+      .join("<br>");
+    fcBackTip.innerHTML = `${formsText}<br><span style="color:#64748b;">💡 ${card.tip}</span>`;
+  } else if (card.starIndex !== undefined) {
+    fcFrontSub.textContent = "JLPT N5 問題3 · ★에 들어갈 표현은?";
+    fcFrontSub.classList.remove("hidden");
+    fcFrontChar.className = "fc-front-char star-size";
+    fcFrontChar.innerHTML = buildStarFrameHtml(card);
+    fcBackChar.textContent = `★ = 「${card.chunks[card.starIndex]}」`;
+    fcBackReading.textContent = `${card.prefix}${card.chunks.join("")}${card.suffix}`;
+    const rdHtml = showFuri ? `<span style="color:#2563eb;">${card.reading}</span><br>` : "";
+    fcBackTip.innerHTML = `${rdHtml}<strong>뜻:</strong> ${card.ko}<br>💡 ${card.tip}`;
+  } else if (card.kanji) {
     fcFrontSub.textContent = `${card.strokes}획`;
     fcFrontSub.classList.toggle("hidden", !showFuri);
     fcFrontChar.textContent = card.kanji;
@@ -1487,7 +1863,8 @@ function evaluateFlashcard(scoreValue) {
 
 /**
  * ============================================================
- * [화면 3] JLPT 실전 4지선다 퀴즈 & 자동 오답 노트 (한자 읽기·표기 추가)
+ * [화면 3] JLPT 실전 4지선다 퀴즈 & 자동 오답 노트
+ * - 한자 읽기/표기, 동사·형용사 활용(て/ない/ます·과거), ★ 배열(問題3) 포함
  * ============================================================
  */
 
@@ -1500,18 +1877,31 @@ function renderQuizHome() {
   if (currentScript === "n5_kanji") {
     qTypeBtn1.textContent = "한자 읽기";
     qTypeBtn2.textContent = "한자 표기";
+    qTypeBtn3.textContent = "혼합 출제";
+  } else if (currentScript === "n5_conj") {
+    qTypeBtn1.textContent = "て형 · 연결";
+    qTypeBtn2.textContent = "ない · 부정";
+    qTypeBtn3.textContent = "혼합(ます·과거)";
+  } else if (currentScript === "n5_star") {
+    qTypeBtn1.textContent = "★ 별표 고르기";
+    qTypeBtn2.textContent = "완성 문장 → 뜻";
+    qTypeBtn3.textContent = "혼합 출제";
   } else if (currentScript === "n5_grammar") {
     qTypeBtn1.textContent = "문법 빈칸 문제";
     qTypeBtn2.textContent = "문형 → 뜻";
+    qTypeBtn3.textContent = "혼합 출제";
   } else if (currentScript === "words" || currentScript === "n5_vocab") {
     qTypeBtn1.textContent = "단어 → 뜻";
     qTypeBtn2.textContent = "뜻·소리 → 단어";
+    qTypeBtn3.textContent = "혼합 출제";
   } else if (currentScript === "n5_builder") {
     qTypeBtn1.textContent = "한국어 → 일본어";
     qTypeBtn2.textContent = "일본어 → 한국어";
+    qTypeBtn3.textContent = "혼합 출제";
   } else {
     qTypeBtn1.textContent = "글자 → 발음";
     qTypeBtn2.textContent = "소리 → 글자";
+    qTypeBtn3.textContent = "혼합 출제";
   }
 
   const items = getCurrentItemsList();
@@ -1536,7 +1926,7 @@ function renderQuizHome() {
   wrongItems
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .forEach((item) => {
-      const mainLabel = item.kanji || item.pattern || item.word || (item.chunks ? item.chunks.join("") : item.char);
+      const mainLabel = getItemDisplayTitle(item);
       const subLabel = item.meaning || item.ko || `${item.romaji} (${item.ko})`;
       const card = document.createElement("div");
       card.className = "wrong-item-card";
@@ -1563,7 +1953,10 @@ function renderQuizHome() {
     });
 }
 
+// ※ 주의: starIndex 체크를 chunks 체크보다 먼저 해야 별표 배열 문항이 어순 조립으로 오인되지 않음
 function getItemKind(item) {
+  if (item.forms) return "n5_conj";
+  if (item.starIndex !== undefined) return "n5_star";
   if (item.kanji) return "n5_kanji";
   if (item.pattern) return "n5_grammar";
   if (item.chunks) return "n5_builder";
@@ -1575,7 +1968,67 @@ function buildQuizQuestionObject(item, allPool) {
   const kind = getItemKind(item);
   const mode = quizQuestionType === "mixed" ? (Math.random() < 0.5 ? "forward" : "reverse") : quizQuestionType;
 
-  // [신규] JLPT N5 한자 읽기(問題1) & 한자 표기(問題2) 실전 유형
+  if (kind === "n5_conj") {
+    let pick = "Te";
+    if (quizQuestionType === "reverse") pick = "Nai";
+    else if (quizQuestionType === "mixed") {
+      const pool = ["Te", "Nai", "Alt"];
+      pick = pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    const prompt = item[`quiz${pick}Prompt`];
+    const answer = item[`quiz${pick}Answer`];
+    const distractors = item[`quiz${pick}Distractors`];
+    const choices = shuffleArray([answer, ...distractors]);
+
+    return {
+      item,
+      promptType: `JLPT N5 활용 변환 (${item.groupLabel}) · 알맞은 형태를 고르세요`,
+      subText: `뜻: ${item.meaning}`,
+      mainText: prompt,
+      isWordPrompt: true,
+      hideSpeakBeforeAnswer: false,
+      speakText: item.reading,
+      options: choices.map((text) => ({ label: text, isCorrect: text === answer })),
+      answerSummary: `${prompt} = ${answer}`
+    };
+  }
+
+  if (kind === "n5_star") {
+    if (mode === "forward") {
+      const starAnswer = item.chunks[item.starIndex];
+      const shuffledChoices = shuffleArray(item.chunks);
+      return {
+        item,
+        promptType: "JLPT N5 問題3 · 4개 조각을 배열해 ★ 자리에 들어갈 것을 고르세요",
+        subText: "",
+        mainText: "",
+        mainHtml: buildStarFrameHtml(item),
+        isStarPrompt: true,
+        hideSpeakBeforeAnswer: true,
+        speakText: item.reading,
+        options: shuffledChoices.map((text) => ({ label: text, isCorrect: text === starAnswer })),
+        answerSummary: `★ = 「${starAnswer}」 (${item.prefix}${item.chunks.join("")}${item.suffix})`
+      };
+    } else {
+      const others = shuffleArray(
+        (typeof N5_STAR_DATA !== "undefined" ? N5_STAR_DATA : []).filter((s) => s.id !== item.id)
+      ).slice(0, 3);
+      const fullJp = `${item.prefix}${item.chunks.join("")}${item.suffix}`;
+      return {
+        item,
+        promptType: "완성된 일본어 문장의 알맞은 뜻을 고르세요",
+        subText: studyStats.showFurigana !== false ? item.reading : "",
+        mainText: fullJp,
+        isWordPrompt: true,
+        hideSpeakBeforeAnswer: false,
+        speakText: item.reading,
+        options: shuffleArray([item, ...others]).map((s) => ({ label: s.ko, isCorrect: s.id === item.id })),
+        answerSummary: `${fullJp} (${item.ko})`
+      };
+    }
+  }
+
   if (kind === "n5_kanji") {
     if (mode === "forward") {
       const choices = shuffleArray([item.quizReadAnswer, ...item.quizReadDistractors]);
@@ -1692,7 +2145,9 @@ function startQuiz(isWrongMode = false) {
     ...KATAKANA_SEION, ...KATAKANA_DAKUON, ...KATAKANA_YOON,
     ...WORDS_GREETINGS, ...WORDS_NUMBERS, ...WORDS_DAILY_NOUNS, ...WORDS_PEOPLE_NATURE,
     ...N5_GRAMMAR_DATA, ...N5_CATALOG.n5_vocab.items, ...N5_BUILDER_DATA,
-    ...(typeof N5_KANJI_DATA !== "undefined" ? N5_KANJI_DATA : [])
+    ...(typeof N5_KANJI_DATA !== "undefined" ? N5_KANJI_DATA : []),
+    ...(typeof N5_CONJ_DATA !== "undefined" ? N5_CONJ_DATA : []),
+    ...(typeof N5_STAR_DATA !== "undefined" ? N5_STAR_DATA : [])
   ].filter((i) => i.char !== null);
 
   const questions = shuffleArray(targetItems).slice(0, 10).map((item) => buildQuizQuestionObject(item, allPool));
@@ -1719,11 +2174,15 @@ function renderQuizQuestion() {
   quizQuestionSub.textContent = q.subText || "";
   quizQuestionSub.classList.toggle("hidden", !q.subText);
 
-  quizQuestionMain.textContent = q.mainText;
   quizQuestionMain.className = "quiz-question-main";
-  if (q.isWordPrompt) quizQuestionMain.classList.add("word-prompt");
+  if (q.mainHtml) {
+    quizQuestionMain.innerHTML = q.mainHtml;
+    if (q.isStarPrompt) quizQuestionMain.classList.add("star-prompt");
+  } else {
+    quizQuestionMain.textContent = q.mainText;
+    if (q.isWordPrompt) quizQuestionMain.classList.add("word-prompt");
+  }
 
-  // 한자 읽기 문제는 풀기 전에 발음 버튼을 잠가 정답 스포일러 방지
   if (q.hideSpeakBeforeAnswer) {
     quizSpeakBtn.disabled = true;
     quizSpeakBtn.textContent = "🔒 정답 확인 후 발음 듣기";
@@ -1765,7 +2224,6 @@ function handleQuizAnswer(selectedOptIndex) {
     else if (idx === selectedOptIndex && !isCorrect) btn.classList.add("wrong");
   });
 
-  // 정답 확인 후 발음 버튼 잠금 해제 및 자동 재생
   quizSpeakBtn.disabled = false;
   quizSpeakBtn.innerHTML = `🔊 발음 듣기 <kbd>R</kbd>`;
   speakJapanese(q.speakText || getSpeakableText(q.item));
@@ -1794,12 +2252,18 @@ function handleQuizAnswer(selectedOptIndex) {
       updatedAt: Date.now()
     };
     saveWrongNotes();
-    // 이미 위에서 1회 기록했으므로 세 번째 값 false로 중복 증가 방지
+    // 이미 위에서 recordDailyActivity()를 1회 실행했으므로 false로 중복 증가 차단
     saveProgress(q.item.id, 1, false);
     updateProgressUI();
   }
 
-  if (q.item.kanji) {
+  if (q.item.forms) {
+    const summary = q.item.forms.map((f) => `${f.label}: ${f.text}`).join(" · ");
+    quizFeedbackTip.textContent = `💡 ${summary} — ${q.item.tip}`;
+  } else if (q.item.starIndex !== undefined) {
+    const rd = studyStats.showFurigana !== false ? `${q.item.reading} / ` : "";
+    quizFeedbackTip.textContent = `💡 ${rd}${q.item.ko} — ${q.item.tip}`;
+  } else if (q.item.kanji) {
     quizFeedbackTip.textContent = `💡 ${q.item.kanji}(${q.item.meaning}) | 음독: ${q.item.onyomi} | 훈독: ${q.item.kunyomi} — ${q.item.tip}`;
   } else if (q.item.tip) {
     quizFeedbackTip.textContent = `💡 해설: ${q.item.tip}`;
@@ -1832,7 +2296,7 @@ function showQuizResult() {
     quizSessionMissedBox.classList.remove("hidden");
     reviewMissedNowBtn.classList.remove("hidden");
     quizSessionMissedList.innerHTML = quizState.sessionMissed
-      .map((item) => `<span class="missed-chip">${item.kanji || item.pattern || item.word || (item.chunks ? item.chunks.join("") : item.char)}</span>`)
+      .map((item) => `<span class="missed-chip">${getItemDisplayTitle(item)}</span>`)
       .join("");
   } else {
     quizSessionMissedBox.classList.add("hidden");
@@ -1887,7 +2351,7 @@ function switchMainView(targetTab) {
 
   if (isHome) {
     homeView.classList.remove("hidden");
-    versionBadge.textContent = "v2.8 · JLPT N5";
+    versionBadge.textContent = "v2.9 · JLPT N5";
     versionBadge.classList.remove("v1-mode");
     renderHomeDashboard();
   } else if (targetTab === "chart") {
@@ -1966,11 +2430,7 @@ startDueReviewBtn.addEventListener("click", () => {
   document.querySelectorAll(".fc-filter-btn").forEach((b) => b.classList.toggle("active", b.dataset.filter === "due"));
   switchMainView("flashcard");
 });
-
-if (toggleFuriganaBtn) {
-  toggleFuriganaBtn.addEventListener("click", toggleFurigana);
-}
-
+if (toggleFuriganaBtn) toggleFuriganaBtn.addEventListener("click", toggleFurigana);
 document.querySelectorAll(".speed-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".speed-btn").forEach((b) => b.classList.remove("active"));
@@ -1979,6 +2439,14 @@ document.querySelectorAll(".speed-btn").forEach((btn) => {
   });
 });
 
+// 활용 규칙표 열기·닫기 토글
+if (conjRuleToggleBtn) {
+  conjRuleToggleBtn.addEventListener("click", () => {
+    conjRuleOpen = !conjRuleOpen;
+    renderConjRules();
+  });
+}
+
 // 학습실 발음 및 평가 버튼
 replayBtn.addEventListener("click", () => speakJapanese(getSpeakableText(getSelectedItem())));
 wordSpeakBtn.addEventListener("click", () => speakJapanese(getSpeakableText(getSelectedItem())));
@@ -1986,8 +2454,13 @@ wordExampleSpeakBtn.addEventListener("click", () => {
   const item = getSelectedItem();
   if (item) speakJapanese(item.exampleReading || item.example);
 });
-if (kanjiSpeakBtn) {
-  kanjiSpeakBtn.addEventListener("click", () => speakJapanese(getSpeakableText(getSelectedItem())));
+if (kanjiSpeakBtn) kanjiSpeakBtn.addEventListener("click", () => speakJapanese(getSpeakableText(getSelectedItem())));
+if (conjSpeakBtn) conjSpeakBtn.addEventListener("click", () => speakJapanese(getSpeakableText(getSelectedItem())));
+if (conjTeSpeakBtn) {
+  conjTeSpeakBtn.addEventListener("click", () => {
+    const teForm = getConjTeForm(getSelectedItem());
+    if (teForm) speakJapanese(teForm.reading);
+  });
 }
 
 document.querySelectorAll(".score-btn").forEach((btn) => {
@@ -2010,9 +2483,34 @@ builderSpeakBtn.addEventListener("click", () => {
 builderPrevBtn.addEventListener("click", () => loadBuilderPuzzle(builderState.index - 1));
 builderNextBtn.addEventListener("click", () => loadBuilderPuzzle(builderState.index + 1));
 
+// N5 실전 별표(★) 배열 버튼
+starToggleKoBtn.addEventListener("click", () => {
+  starState.showKo = !starState.showKo;
+  renderStarUI();
+});
+starCheckBtn.addEventListener("click", checkStarAnswer);
+starClearBtn.addEventListener("click", () => {
+  starState.slots = [null, null, null, null];
+  starState.checked = false;
+  renderStarUI();
+});
+starSpeakBtn.addEventListener("click", () => {
+  const items = getCurrentItemsList();
+  if (starState.checked && items[starState.index]) {
+    speakJapanese(items[starState.index].reading);
+  }
+});
+starPrevBtn.addEventListener("click", () => loadStarPuzzle(starState.index - 1));
+starNextBtn.addEventListener("click", () => loadStarPuzzle(starState.index + 1));
+
 // 플래시카드 버튼
 flashcardEl.addEventListener("click", flipFlashcard);
-fcFrontSpeakBtn.addEventListener("click", (e) => { e.stopPropagation(); if (fcDeck[fcIndex]) speakJapanese(getSpeakableText(fcDeck[fcIndex])); });
+fcFrontSpeakBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const card = fcDeck[fcIndex];
+  if (!card || (card.starIndex !== undefined && !fcIsFlipped)) return;
+  speakJapanese(getSpeakableText(card));
+});
 fcBackSpeakBtn.addEventListener("click", (e) => {
   e.stopPropagation();
   const card = fcDeck[fcIndex];
@@ -2098,7 +2596,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
-  if (currentView === "chart" && currentScript !== "n5_builder") {
+  if (currentView === "chart" && currentScript !== "n5_builder" && currentScript !== "n5_star") {
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
       event.preventDefault();
       moveStudySelectionByArrow(event.key);
@@ -2109,7 +2607,16 @@ document.addEventListener("keydown", (event) => {
     } else if (key === "r") {
       const item = getSelectedItem();
       if (!item) return;
-      speakJapanese(isKanaChartMode() ? item.char : (isKanjiMode() ? getSpeakableText(item) : (item.exampleReading || item.example)));
+      if (isConjMode()) {
+        const teForm = getConjTeForm(item);
+        if (teForm) speakJapanese(teForm.reading);
+      } else if (isKanaChartMode()) {
+        speakJapanese(item.char);
+      } else if (isKanjiMode()) {
+        speakJapanese(getSpeakableText(item));
+      } else {
+        speakJapanese(item.exampleReading || item.example);
+      }
     } else if (["1", "2", "3"].includes(key)) {
       const item = getSelectedItem();
       if (!item) return;
@@ -2122,7 +2629,12 @@ document.addEventListener("keydown", (event) => {
 
   if (currentView === "flashcard") {
     if (event.code === "Space" || event.key === "Enter") { event.preventDefault(); flipFlashcard(); }
-    else if (key === "r" && fcDeck[fcIndex]) speakJapanese(getSpeakableText(fcDeck[fcIndex]));
+    else if (key === "r" && fcDeck[fcIndex]) {
+      const card = fcDeck[fcIndex];
+      if (!(card.starIndex !== undefined && !fcIsFlipped)) {
+        speakJapanese(getSpeakableText(card));
+      }
+    }
     else if (event.key === "ArrowLeft") fcPrevBtn.click();
     else if (event.key === "ArrowRight") fcNextBtn.click();
     else if (["1", "2", "3"].includes(key)) evaluateFlashcard(Number(key) - 1);
