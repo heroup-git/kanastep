@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * KanaStep v2.9 핵심 동작 코드
+ * KanaStep v2.10 핵심 동작 코드
  * - [2단계 완성] 동사·형용사 활용 규칙표(5종) 및 변환 드릴(45종) 탭 신설
  * - [2단계 완성] JLPT N5 핵심 문법 30개 -> 60개 확충 (n5_grammar_pack2.js 자동 병합)
  * - [2단계 완성] 실전 별표(★) 문장 배열 30문항 탭 & 問題3 4지선다 퀴즈 추가
@@ -63,6 +63,14 @@ let builderState = { index: 0, shuffledChunks: [], selectedIndices: [], checked:
 // [N5 실전 ★ 배열 상태]
 let starState = { index: 0, shuffledChunks: [], slots: [null, null, null, null], checked: false, showKo: false };
 
+// [v2.10] N5 실전 독해 상태
+let readingState = { index: 0, shuffledOptions: [], checked: false, selectedOrigIdx: null, showKo: false };
+
+// [v2.10] N5 기초 청해(TTS) 상태 및 순차 재생 제어 토큰
+let listenState = { index: 0, shuffledOptions: [], checked: false, selectedOrigIdx: null, showScript: false };
+let listenPlayToken = 0;          // 재생을 멈추거나 문항을 바꿀 때 이전 예약 대사를 취소하는 번호표
+let listenPauseTimer = null;      // 대화 줄 사이 짧은 쉼(타이머) 보관 변수
+
 // [플래시카드 상태]
 let fcDeck = [];
 let fcIndex = 0;
@@ -122,6 +130,8 @@ const kanjiDetailCard = document.getElementById("kanjiDetailCard");
 const conjDetailCard = document.getElementById("conjDetailCard");
 const builderStageCard = document.getElementById("builderStageCard");
 const starStageCard = document.getElementById("starStageCard");
+const readingStageCard = document.getElementById("readingStageCard");
+const listeningStageCard = document.getElementById("listeningStageCard");
 const kanaChartSection = document.getElementById("kanaChartSection");
 const kanjiGridSection = document.getElementById("kanjiGridSection");
 const wordListSection = document.getElementById("wordListSection");
@@ -168,6 +178,40 @@ const conjFormsGrid = document.getElementById("conjFormsGrid");
 const conjDetailTip = document.getElementById("conjDetailTip");
 const conjSpeakBtn = document.getElementById("conjSpeakBtn");
 const conjTeSpeakBtn = document.getElementById("conjTeSpeakBtn");
+
+// [v2.10] 실전 독해 무대 요소 연결
+const readingCounter = document.getElementById("readingCounter");
+const readingTypeBadge = document.getElementById("readingTypeBadge");
+const readingSrsBadge = document.getElementById("readingSrsBadge");
+const readingTitle = document.getElementById("readingTitle");
+const readingSubtitle = document.getElementById("readingSubtitle");
+const readingBody = document.getElementById("readingBody");
+const readingFoot = document.getElementById("readingFoot");
+const readingSpeakBtn = document.getElementById("readingSpeakBtn");
+const readingToggleKoBtn = document.getElementById("readingToggleKoBtn");
+const readingKoBox = document.getElementById("readingKoBox");
+const readingQuestion = document.getElementById("readingQuestion");
+const readingOptionsGrid = document.getElementById("readingOptionsGrid");
+const readingFeedback = document.getElementById("readingFeedback");
+const readingPrevBtn = document.getElementById("readingPrevBtn");
+const readingNextBtn = document.getElementById("readingNextBtn");
+
+// [v2.10] 기초 청해(TTS) 무대 요소 연결
+const listenCounter = document.getElementById("listenCounter");
+const listenTypeBadge = document.getElementById("listenTypeBadge");
+const listenSrsBadge = document.getElementById("listenSrsBadge");
+const listenQuestionLabel = document.getElementById("listenQuestionLabel");
+const listenQuestionText = document.getElementById("listenQuestionText");
+const listenSpeakerBar = document.getElementById("listenSpeakerBar");
+const listenStatusText = document.getElementById("listenStatusText");
+const listenPlayBtn = document.getElementById("listenPlayBtn");
+const listenStopBtn = document.getElementById("listenStopBtn");
+const listenToggleScriptBtn = document.getElementById("listenToggleScriptBtn");
+const listenScriptBox = document.getElementById("listenScriptBox");
+const listenOptionsGrid = document.getElementById("listenOptionsGrid");
+const listenFeedback = document.getElementById("listenFeedback");
+const listenPrevBtn = document.getElementById("listenPrevBtn");
+const listenNextBtn = document.getElementById("listenNextBtn");
 
 // 어순 조립 요소 연결
 const builderCounter = document.getElementById("builderCounter");
@@ -409,6 +453,12 @@ function isConjMode() {
 function isStarMode() {
   return currentLevel === "v2" && currentScript === "n5_star";
 }
+function isReadingMode() {
+  return currentLevel === "v2" && currentScript === "n5_reading";
+}
+function isListeningMode() {
+  return currentLevel === "v2" && currentScript === "n5_listening";
+}
 
 // 현재 레벨·탭·세부 분류 필터에 맞는 실제 학습 항목 목록 반환 (빈 칸 null 제외)
 function getCurrentItemsList() {
@@ -435,6 +485,9 @@ function getCurrentItemsList() {
   if (currentScript === "n5_conj" && currentCategory !== "all") {
     return rawItems.filter((i) => i.group === currentCategory);
   }
+  if ((currentScript === "n5_reading" || currentScript === "n5_listening") && currentCategory !== "all") {
+    return rawItems.filter((i) => i.type === currentCategory);
+  }
   return rawItems;
 }
 
@@ -448,7 +501,9 @@ function getCurrentScriptLabel() {
     n5_conj: "N5 동사·형용사 활용",
     n5_grammar: "N5 핵심 문법",
     n5_builder: "N5 어순 조립",
-    n5_star: "N5 실전 ★ 배열"
+    n5_star: "N5 실전 ★ 배열",
+    n5_reading: "N5 실전 독해",
+    n5_listening: "N5 기초 청해"
   };
   return labels[currentScript] || "";
 }
@@ -491,8 +546,21 @@ function buildStarFrameHtml(item) {
 }
 
 // 항목 유형에 관계없이 음성으로 읽어 줄 정확한 일본어 텍스트 추출
+// 독해 지문 전체를 TTS용 히라가나 텍스트로 이어 붙이는 도우미 함수
+function getReadingSpeakText(item) {
+  if (!item) return "";
+  if (item.type === "short" && item.lines) {
+    return item.lines.map((l) => l.reading || l.jp).join(" ");
+  }
+  return item.reading || item.title || "";
+}
+
 function getSpeakableText(item) {
   if (!item) return "";
+  if (item.type === "short" || item.type === "info") return getReadingSpeakText(item);
+  if (item.type === "hidden_listen" || item.type === "quick_reply" || item.type === "dialogue") {
+    return (item.lines || []).map((l) => l.reading || l.jp).join(" ");
+  }
   if (item.forms) return item.reading;
   if (item.starIndex !== undefined) return item.reading;
   if (item.kanji) return item.examples && item.examples[0] ? item.examples[0].reading : item.kanji;
@@ -505,6 +573,10 @@ function getSpeakableText(item) {
 // 오답 노트 카드·퀴즈 결과 칩에 보여 줄 짧은 대표 제목 반환
 function getItemDisplayTitle(item) {
   if (!item) return "";
+  if (item.type === "short" || item.type === "info") return item.title.split(" (")[0];
+  if (item.type === "hidden_listen" || item.type === "quick_reply" || item.type === "dialogue") {
+    return `${item.typeLabel} · ${item.tag || ""}`.replace(/ · $/, "");
+  }
   if (item.forms) return item.base;
   if (item.starIndex !== undefined) return `★ ${item.chunks[item.starIndex]}`;
   if (item.kanji) return item.kanji;
@@ -526,9 +598,111 @@ function updateWrongBadgeUI() {
 }
 
 // Web Speech API(브라우저 기본 내장 일본어 음성 합성 기능)로 발음 재생
+// 모든 배속 버튼(상단 바 + 청해 무대 내부)의 활성 표시를 한 번에 맞춤
+function setSpeechRate(newRate) {
+  speechRate = Number(newRate);
+  document.querySelectorAll(".speed-btn, .listen-speed-btn").forEach((btn) => {
+    btn.classList.toggle("active", Number(btn.dataset.rate) === speechRate);
+  });
+}
+
+// 진행 중인 대화 순차 재생 및 예약된 쉼 타이머를 즉시 안전하게 정지
+function stopListeningPlayback() {
+  listenPlayToken += 1;
+  if (listenPauseTimer) {
+    clearTimeout(listenPauseTimer);
+    listenPauseTimer = null;
+  }
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+  if (listenStopBtn) listenStopBtn.disabled = true;
+  if (listenPlayBtn) listenPlayBtn.textContent = "🔊 듣기 재생";
+  if (listenSpeakerBar) {
+    listenSpeakerBar.querySelectorAll(".speaker-chip").forEach((c) => c.classList.remove("is-speaking"));
+  }
+}
+
+// 기기에 설치된 일본어(ja-JP) 목소리 목록에서 남/여 목소리를 최대한 다르게 선택
+function pickJapaneseVoice(speakerCode) {
+  if (!("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices().filter((v) => v.lang && v.lang.toLowerCase().startsWith("ja"));
+  if (voices.length === 0) return null;
+  if (voices.length === 1) return voices[0];
+  const maleHint = voices.find((v) => /ichiro|otoya|keita|male|hattori|takumi/i.test(v.name));
+  const femaleHint = voices.find((v) => /haruka|ayumi|sayaka|nanami|kyoko|female|o-ren/i.test(v.name));
+  if (speakerCode === "M") return maleHint || voices[0];
+  if (speakerCode === "F") return femaleHint || voices[1] || voices[0];
+  return voices[0];
+}
+
+// 1줄짜리 안내 또는 2~4줄 남/여 대화를 한 줄씩 순서대로(비동기 체인) 재생하는 엔진
+function playListeningSequence(item, onStatusChange) {
+  stopListeningPlayback();
+  if (!item || !item.lines || item.lines.length === 0) return;
+
+  if (!("speechSynthesis" in window)) {
+    if (onStatusChange) onStatusChange("이 브라우저는 음성 합성(TTS)을 지원하지 않습니다.");
+    return;
+  }
+
+  const myToken = listenPlayToken; // 지금 재생을 식별하는 고유 번호표
+  if (listenStopBtn) listenStopBtn.disabled = false;
+  if (listenPlayBtn) listenPlayBtn.textContent = "🔁 처음부터 재생";
+
+  const speakerNames = { M: "남", F: "여", A: "안내" };
+
+  function playLine(lineIdx) {
+    if (myToken !== listenPlayToken) return; // 정지·화면 전환 시 즉시 종료
+    if (lineIdx >= item.lines.length) {
+      if (listenStopBtn) listenStopBtn.disabled = true;
+      if (listenSpeakerBar) {
+        listenSpeakerBar.querySelectorAll(".speaker-chip").forEach((c) => c.classList.remove("is-speaking"));
+      }
+      if (onStatusChange) onStatusChange("재생 완료! 다시 들으려면 재생 버튼을 누르세요.");
+      return;
+    }
+
+    const lineObj = item.lines[lineIdx];
+    const utterance = new SpeechSynthesisUtterance(lineObj.reading || lineObj.jp);
+    utterance.lang = "ja-JP";
+    utterance.rate = speechRate;
+
+    // 기기 목소리가 1종뿐이어도 음높이(pitch) 차이로 남/여 화자를 직관적으로 구분
+    const chosenVoice = pickJapaneseVoice(lineObj.speaker);
+    if (chosenVoice) utterance.voice = chosenVoice;
+    utterance.pitch = lineObj.speaker === "M" ? 0.88 : lineObj.speaker === "F" ? 1.18 : 1.0;
+
+    if (listenSpeakerBar && currentScript === "n5_listening" && currentView === "chart") {
+      listenSpeakerBar.querySelectorAll(".speaker-chip").forEach((chip) => {
+        chip.classList.toggle("is-speaking", chip.dataset.speaker === lineObj.speaker);
+      });
+    }
+    if (onStatusChange) {
+      const label = speakerNames[lineObj.speaker] || "화자";
+      onStatusChange(`🔊 ${label} 대사 (${lineIdx + 1} / ${item.lines.length}) 재생 중...`);
+    }
+
+    const advance = () => {
+      if (myToken !== listenPlayToken) return;
+      listenPauseTimer = setTimeout(() => playLine(lineIdx + 1), 420);
+    };
+    utterance.onend = advance;
+    utterance.onerror = () => {
+      if (myToken !== listenPlayToken) return;
+      stopListeningPlayback();
+      if (onStatusChange) onStatusChange("음성 재생 중 문제가 발생했습니다. 다시 눌러 보세요.");
+    };
+
+    window.speechSynthesis.speak(utterance);
+  }
+
+  playLine(0);
+}
+
 function speakJapanese(text) {
   if (!("speechSynthesis" in window) || !text) return;
-  window.speechSynthesis.cancel();
+  stopListeningPlayback();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "ja-JP";
   utterance.rate = speechRate;
@@ -546,7 +720,7 @@ function speakJapanese(text) {
 function exportBackupData() {
   const backupPayload = {
     app: "KanaStep",
-    version: "2.9",
+    version: "2.10",
     exportedAt: new Date().toISOString(),
     progressMap: progressMap,
     wrongNotesMap: wrongNotesMap,
@@ -658,7 +832,9 @@ function getDashboardSectionsData() {
     ...(N5_CATALOG.n5_conj ? [{ level: "v2", script: "n5_conj", name: "N5 동사·형용사 활용", items: N5_CATALOG.n5_conj.items, unit: "종" }] : []),
     { level: "v2", script: "n5_grammar", name: "N5 핵심 문법 패턴", items: N5_CATALOG.n5_grammar.items, unit: "개" },
     { level: "v2", script: "n5_builder", name: "N5 문장 어순 조립", items: N5_CATALOG.n5_builder.items, unit: "문항" },
-    ...(N5_CATALOG.n5_star ? [{ level: "v2", script: "n5_star", name: "N5 실전 ★ 배열", items: N5_CATALOG.n5_star.items, unit: "문항" }] : [])
+    ...(N5_CATALOG.n5_star ? [{ level: "v2", script: "n5_star", name: "N5 실전 ★ 배열", items: N5_CATALOG.n5_star.items, unit: "문항" }] : []),
+    ...(N5_CATALOG.n5_reading ? [{ level: "v2", script: "n5_reading", name: "N5 실전 독해", items: N5_CATALOG.n5_reading.items, unit: "세트" }] : []),
+    ...(N5_CATALOG.n5_listening ? [{ level: "v2", script: "n5_listening", name: "N5 기초 청해 (TTS)", items: N5_CATALOG.n5_listening.items, unit: "문항" }] : [])
   ];
 
   return {
@@ -725,10 +901,10 @@ function renderHomeDashboard() {
     homeCtaSub.textContent = "기억이 흐려지기 전에 간격 반복(SRS) 플래시카드로 바로 복습하세요.";
     homeStartReviewBtn.textContent = `🔥 오늘의 복습 시작하기 (${totalDueCount}개)`;
   } else {
-    const conjCnt = N5_CATALOG.n5_conj ? N5_CATALOG.n5_conj.items.length : 0;
-    const starCnt = N5_CATALOG.n5_star ? N5_CATALOG.n5_star.items.length : 0;
+    const readCnt = N5_CATALOG.n5_reading ? N5_CATALOG.n5_reading.items.length : 0;
+    const listenCnt = N5_CATALOG.n5_listening ? N5_CATALOG.n5_listening.items.length : 0;
     homeCtaTitle.textContent = "🎯 JLPT N5 공부를 이어서 진행해 볼까요?";
-    homeCtaSub.textContent = `어휘 ${N5_CATALOG.n5_vocab.items.length} · 활용 ${conjCnt} · 문법 ${N5_CATALOG.n5_grammar.items.length} · ★ 배열 ${starCnt}문항으로 대비하세요.`;
+    homeCtaSub.textContent = `어휘 ${N5_CATALOG.n5_vocab.items.length} · 문법 ${N5_CATALOG.n5_grammar.items.length} · 독해 ${readCnt} · 청해 ${listenCnt}문항으로 대비하세요.`;
     homeStartReviewBtn.textContent = "🚀 JLPT N5 학습 바로 시작하기";
   }
 
@@ -805,7 +981,7 @@ function renderTopNavigation() {
   levelV2Btn.classList.toggle("active", currentLevel === "v2");
 
   if (currentLevel === "v1") {
-    versionBadge.textContent = "v2.9 · 입문";
+    versionBadge.textContent = "v2.10 · 입문";
     versionBadge.classList.add("v1-mode");
     scriptTabsContainer.className = "script-tabs";
     scriptTabsContainer.innerHTML = `
@@ -814,7 +990,7 @@ function renderTopNavigation() {
       <button class="script-tab ${currentScript === "words" ? "active" : ""}" type="button" data-script="words">기초 단어 (100)</button>
     `;
   } else {
-    versionBadge.textContent = "v2.9 · JLPT N5";
+    versionBadge.textContent = "v2.10 · JLPT N5";
     versionBadge.classList.remove("v1-mode");
     const vocabCount = N5_CATALOG.n5_vocab.items.length;
     const kanjiCount = N5_CATALOG.n5_kanji ? N5_CATALOG.n5_kanji.items.length : 0;
@@ -822,9 +998,11 @@ function renderTopNavigation() {
     const grammarCount = N5_CATALOG.n5_grammar.items.length;
     const builderCount = N5_CATALOG.n5_builder.items.length;
     const starCount = N5_CATALOG.n5_star ? N5_CATALOG.n5_star.items.length : 0;
+    const readingCount = N5_CATALOG.n5_reading ? N5_CATALOG.n5_reading.items.length : 0;
+    const listeningCount = N5_CATALOG.n5_listening ? N5_CATALOG.n5_listening.items.length : 0;
 
-    // 모바일 3x2, 태블릿/PC 6열 가로 정렬
-    scriptTabsContainer.className = "script-tabs six-tabs";
+    // 모바일·태블릿 세로 4x2, PC 가로 8열 1줄 정렬
+    scriptTabsContainer.className = "script-tabs eight-tabs";
     scriptTabsContainer.innerHTML = `
       <button class="script-tab ${currentScript === "n5_vocab" ? "active" : ""}" type="button" data-script="n5_vocab">어휘 (${vocabCount})</button>
       <button class="script-tab ${currentScript === "n5_kanji" ? "active" : ""}" type="button" data-script="n5_kanji">한자 (${kanjiCount})</button>
@@ -832,6 +1010,8 @@ function renderTopNavigation() {
       <button class="script-tab ${currentScript === "n5_grammar" ? "active" : ""}" type="button" data-script="n5_grammar">문법 (${grammarCount})</button>
       <button class="script-tab ${currentScript === "n5_builder" ? "active" : ""}" type="button" data-script="n5_builder">어순 (${builderCount})</button>
       <button class="script-tab ${currentScript === "n5_star" ? "active" : ""}" type="button" data-script="n5_star">★ 배열 (${starCount})</button>
+      <button class="script-tab ${currentScript === "n5_reading" ? "active" : ""}" type="button" data-script="n5_reading">독해 (${readingCount})</button>
+      <button class="script-tab ${currentScript === "n5_listening" ? "active" : ""}" type="button" data-script="n5_listening">청해 (${listeningCount})</button>
     `;
   }
 
@@ -914,6 +1094,33 @@ function renderCategoryTabs() {
     categoryTabsContainer.innerHTML = cats
       .map((c) => `<button class="category-tab ${currentCategory === c.key ? "active" : ""}" type="button" data-category="${c.key}">${c.label}</button>`)
       .join("");
+  } else if (currentScript === "n5_reading") {
+    categoryTabsContainer.className = "category-tabs four-cols";
+    const allItems = N5_CATALOG.n5_reading ? N5_CATALOG.n5_reading.items : [];
+    const dueCnt = allItems.filter((i) => isItemDueForReview(i.id)).length;
+    const cats = [
+      { key: "all", label: `전체 (${allItems.length})` },
+      { key: "short", label: `단문 (${allItems.filter((i) => i.type === "short").length})` },
+      { key: "info", label: `정보 검색 (${allItems.filter((i) => i.type === "info").length})` },
+      { key: "due", label: `⏰ 복습 (${dueCnt})` }
+    ];
+    categoryTabsContainer.innerHTML = cats
+      .map((c) => `<button class="category-tab ${currentCategory === c.key ? "active" : ""}" type="button" data-category="${c.key}">${c.label}</button>`)
+      .join("");
+  } else if (currentScript === "n5_listening") {
+    categoryTabsContainer.className = "category-tabs wrap-tabs";
+    const allItems = N5_CATALOG.n5_listening ? N5_CATALOG.n5_listening.items : [];
+    const dueCnt = allItems.filter((i) => isItemDueForReview(i.id)).length;
+    const cats = [
+      { key: "all", label: `전체 (${allItems.length})` },
+      { key: "hidden_listen", label: `숫자·장소 (${allItems.filter((i) => i.type === "hidden_listen").length})` },
+      { key: "quick_reply", label: `즉시 응답 (${allItems.filter((i) => i.type === "quick_reply").length})` },
+      { key: "dialogue", label: `대화 (${allItems.filter((i) => i.type === "dialogue").length})` },
+      { key: "due", label: `⏰ 복습 (${dueCnt})` }
+    ];
+    categoryTabsContainer.innerHTML = cats
+      .map((c) => `<button class="category-tab ${currentCategory === c.key ? "active" : ""}" type="button" data-category="${c.key}">${c.label}</button>`)
+      .join("");
   } else {
     categoryTabsContainer.className = "category-tabs two-cols";
     const allCount = N5_CATALOG[currentScript].items.length;
@@ -945,7 +1152,9 @@ function updateProgressUI() {
       ? "자"
       : currentScript === "n5_conj"
       ? "종"
-      : currentScript === "n5_builder" || currentScript === "n5_star"
+      : currentScript === "n5_reading"
+      ? "세트"
+      : currentScript === "n5_builder" || currentScript === "n5_star" || currentScript === "n5_listening"
       ? "문항"
       : "개";
 
@@ -962,6 +1171,7 @@ function updateProgressUI() {
  */
 
 function renderStudyRoom() {
+  stopListeningPlayback();
   conjRuleWrap.classList.add("hidden");
   kanaDetailCard.classList.add("hidden");
   wordDetailCard.classList.add("hidden");
@@ -969,6 +1179,8 @@ function renderStudyRoom() {
   conjDetailCard.classList.add("hidden");
   builderStageCard.classList.add("hidden");
   starStageCard.classList.add("hidden");
+  readingStageCard.classList.add("hidden");
+  listeningStageCard.classList.add("hidden");
   kanaChartSection.classList.add("hidden");
   kanjiGridSection.classList.add("hidden");
   wordListSection.classList.add("hidden");
@@ -988,6 +1200,12 @@ function renderStudyRoom() {
   } else if (isStarMode()) {
     starStageCard.classList.remove("hidden");
     loadStarPuzzle(starState.index);
+  } else if (isReadingMode()) {
+    readingStageCard.classList.remove("hidden");
+    loadReadingPuzzle(readingState.index);
+  } else if (isListeningMode()) {
+    listeningStageCard.classList.remove("hidden");
+    loadListeningPuzzle(listenState.index);
   } else if (currentLevel === "v2" && currentScript === "n5_builder") {
     builderStageCard.classList.remove("hidden");
     loadBuilderPuzzle(builderState.index);
@@ -995,6 +1213,291 @@ function renderStudyRoom() {
     wordListSection.classList.remove("hidden");
     selectListItemByIndex(selectedIndexMap[getTabKey()] || 0);
   }
+}
+
+// ============================================================
+// [v2.10 신규] 실전 독해 무대 (단문 12 + 정보 검색 6)
+// ============================================================
+function loadReadingPuzzle(index) {
+  const items = getCurrentItemsList();
+  if (items.length === 0) {
+    readingCounter.textContent = "지문 0 / 0";
+    readingTypeBadge.textContent = "완료";
+    readingSrsBadge.textContent = "완료";
+    readingTitle.textContent = "복습할 지문이 없습니다!";
+    readingSubtitle.classList.add("hidden");
+    readingBody.innerHTML = `<p style="font-size:0.86rem;color:#64748b;">상단에서 '전체' 탭을 눌러 다른 독해 지문을 학습해 보세요.</p>`;
+    readingFoot.classList.add("hidden");
+    readingKoBox.classList.add("hidden");
+    readingQuestion.textContent = "";
+    readingOptionsGrid.innerHTML = "";
+    readingFeedback.classList.add("hidden");
+    return;
+  }
+
+  const safeIndex = ((index % items.length) + items.length) % items.length;
+  const item = items[safeIndex];
+  const shuffledOpts = shuffleArray(item.options.map((text, origIdx) => ({ text, origIdx })));
+  readingState = { index: safeIndex, shuffledOptions: shuffledOpts, checked: false, selectedOrigIdx: null, showKo: false };
+  renderReadingUI();
+}
+
+function renderReadingBodyHtml(item, showFuri) {
+  if (item.type === "info") {
+    const rowsHtml = (item.infoRows || [])
+      .map(
+        (r) => `
+        <tr>
+          <th>${r.label}</th>
+          <td>${r.value}${showFuri && r.reading ? `<span class="info-row-read">${r.reading}</span>` : ""}</td>
+        </tr>`
+      )
+      .join("");
+    return `<table class="info-notice-table"><tbody>${rowsHtml}</tbody></table>`;
+  }
+  return (item.lines || [])
+    .map(
+      (ln) => `
+      <div class="reading-line-item">
+        ${showFuri && ln.reading && ln.reading !== ln.jp ? `<span class="reading-line-read">${ln.reading}</span>` : ""}
+        <span class="reading-line-jp">${ln.jp}</span>
+      </div>`
+    )
+    .join("");
+}
+
+function renderReadingUI() {
+  const items = getCurrentItemsList();
+  if (items.length === 0) return;
+  const item = items[readingState.index];
+  const showFuri = studyStats.showFurigana !== false;
+
+  readingCounter.textContent = `지문 ${readingState.index + 1} / ${items.length}`;
+  readingTypeBadge.textContent = item.typeLabel + (item.category ? ` · ${item.category}` : "");
+  readingSrsBadge.textContent = getSrsStatusText(item.id);
+  readingSrsBadge.classList.toggle("is-due", isItemDueForReview(item.id));
+
+  readingTitle.textContent = item.title;
+  if (item.subtitle) {
+    readingSubtitle.textContent = item.subtitle;
+    readingSubtitle.classList.remove("hidden");
+  } else {
+    readingSubtitle.classList.add("hidden");
+  }
+
+  readingBody.innerHTML = renderReadingBodyHtml(item, showFuri);
+
+  if (item.infoFoot) {
+    readingFoot.textContent = item.infoFoot;
+    readingFoot.classList.remove("hidden");
+  } else {
+    readingFoot.classList.add("hidden");
+  }
+
+  readingToggleKoBtn.textContent = readingState.showKo ? "🇰🇷 해석 숨기기" : "🇰🇷 해석 보기";
+  if (readingState.showKo) {
+    readingKoBox.innerHTML =
+      item.type === "info"
+        ? item.ko
+        : item.lines.map((l) => `<div>${l.ko}</div>`).join("");
+    readingKoBox.classList.remove("hidden");
+  } else {
+    readingKoBox.classList.add("hidden");
+  }
+
+  readingQuestion.textContent = item.question;
+  readingOptionsGrid.innerHTML = "";
+  readingState.shuffledOptions.forEach((optObj, btnIdx) => {
+    const btn = document.createElement("button");
+    btn.className = "reading-opt-btn";
+    btn.type = "button";
+    btn.disabled = readingState.checked;
+    if (readingState.checked) {
+      if (optObj.origIdx === item.answerIndex) btn.classList.add("correct");
+      else if (optObj.origIdx === readingState.selectedOrigIdx) btn.classList.add("wrong");
+    }
+    btn.innerHTML = `<kbd>${btnIdx + 1}</kbd> <span>${optObj.text}</span>`;
+    btn.addEventListener("click", () => checkReadingAnswer(optObj.origIdx));
+    readingOptionsGrid.appendChild(btn);
+  });
+
+  if (!readingState.checked) readingFeedback.classList.add("hidden");
+}
+
+function checkReadingAnswer(selectedOrigIdx) {
+  const items = getCurrentItemsList();
+  if (items.length === 0 || readingState.checked) return;
+  const item = items[readingState.index];
+
+  readingState.checked = true;
+  readingState.selectedOrigIdx = selectedOrigIdx;
+  readingState.showKo = true;
+
+  const isCorrect = selectedOrigIdx === item.answerIndex;
+  readingFeedback.classList.remove("hidden", "is-correct", "is-wrong");
+
+  if (isCorrect) {
+    readingFeedback.classList.add("is-correct");
+    saveProgress(item.id, 2);
+    readingFeedback.innerHTML =
+      `<div class="quiz-feedback-title">⭕ 정답입니다!</div>` +
+      `<p class="quiz-feedback-tip">💡 ${item.tip}</p>`;
+  } else {
+    readingFeedback.classList.add("is-wrong");
+    saveProgress(item.id, 1);
+    const existing = wrongNotesMap[item.id];
+    wrongNotesMap[item.id] = {
+      ...item,
+      scriptLabel: "N5 실전 독해",
+      wrongCount: existing ? existing.wrongCount + 1 : 1,
+      updatedAt: Date.now()
+    };
+    saveWrongNotes();
+    readingFeedback.innerHTML =
+      `<div class="quiz-feedback-title">❌ 정답: ${item.options[item.answerIndex]}</div>` +
+      `<p class="quiz-feedback-tip">💡 ${item.tip}</p>`;
+  }
+
+  updateProgressUI();
+  renderReadingUI();
+}
+
+// ============================================================
+// [v2.10 신규] 기초 청해(TTS) 무대 (숨김 듣기·즉시 응답·대화 순차 재생)
+// ============================================================
+function loadListeningPuzzle(index) {
+  stopListeningPlayback();
+  const items = getCurrentItemsList();
+  if (items.length === 0) {
+    listenCounter.textContent = "문항 0 / 0";
+    listenTypeBadge.textContent = "완료";
+    listenSrsBadge.textContent = "완료";
+    listenQuestionText.textContent = "복습할 청해 문항이 없습니다! 상단에서 '전체' 탭을 선택하세요.";
+    listenSpeakerBar.innerHTML = "";
+    listenStatusText.textContent = "";
+    listenPlayBtn.disabled = true;
+    listenOptionsGrid.innerHTML = "";
+    listenScriptBox.classList.add("hidden");
+    listenFeedback.classList.add("hidden");
+    return;
+  }
+
+  const safeIndex = ((index % items.length) + items.length) % items.length;
+  const item = items[safeIndex];
+  const shuffledOpts = shuffleArray(item.options.map((text, origIdx) => ({ text, origIdx })));
+  listenState = { index: safeIndex, shuffledOptions: shuffledOpts, checked: false, selectedOrigIdx: null, showScript: false };
+  listenPlayBtn.disabled = false;
+  renderListeningUI();
+}
+
+function renderListeningScriptHtml(item, showFuri) {
+  const speakerNames = { M: "남", F: "여", A: "안내" };
+  return (item.lines || [])
+    .map((ln) => {
+      const spLabel = speakerNames[ln.speaker] || "화자";
+      const readHtml = showFuri && ln.reading && ln.reading !== ln.jp ? `<span class="script-line-read">${ln.reading}</span>` : "";
+      return `
+        <div class="script-line">
+          <span class="script-speaker-tag role-${ln.speaker}">${spLabel}</span>
+          <strong>${ln.jp}</strong>
+          ${readHtml}
+          <span class="script-line-ko">${ln.ko}</span>
+        </div>`;
+    })
+    .join("");
+}
+
+function renderListeningUI() {
+  const items = getCurrentItemsList();
+  if (items.length === 0) return;
+  const item = items[listenState.index];
+  const showFuri = studyStats.showFurigana !== false;
+
+  listenCounter.textContent = `문항 ${listenState.index + 1} / ${items.length}`;
+  listenTypeBadge.textContent = `${item.typeLabel}${item.tag ? " · " + item.tag : ""}`;
+  listenSrsBadge.textContent = getSrsStatusText(item.id);
+  listenSrsBadge.classList.toggle("is-due", isItemDueForReview(item.id));
+
+  listenQuestionLabel.textContent =
+    item.type === "dialogue"
+      ? `남/여 대화 (${item.lines.length}줄 순차 재생) · 듣고 질문에 답하세요`
+      : item.type === "quick_reply"
+      ? "JLPT N5 問題4 유형 · 듣고 알맞은 대답을 고르세요"
+      : "글자 숨김 듣기 · 소리만 듣고 핵심 정보를 고르세요";
+  listenQuestionText.textContent = item.question;
+
+  const speakerNames = { M: "👨 남", F: "👩 여", A: "📢 안내" };
+  const uniqueSpeakers = [...new Set((item.lines || []).map((l) => l.speaker))];
+  listenSpeakerBar.innerHTML = uniqueSpeakers
+    .map((sp) => `<span class="speaker-chip role-${sp}" data-speaker="${sp}">${speakerNames[sp] || sp}</span>`)
+    .join("");
+
+  if (!listenState.checked) {
+    listenStatusText.textContent = "🔊 듣기 재생 버튼을 눌러 문제를 들어 보세요 (대본은 기본 숨김)";
+  }
+
+  listenToggleScriptBtn.textContent = listenState.showScript ? "📜 대본 숨기기" : "📜 대본 보기";
+  if (listenState.showScript) {
+    listenScriptBox.innerHTML = renderListeningScriptHtml(item, showFuri);
+    listenScriptBox.classList.remove("hidden");
+  } else {
+    listenScriptBox.classList.add("hidden");
+  }
+
+  listenOptionsGrid.innerHTML = "";
+  listenState.shuffledOptions.forEach((optObj, btnIdx) => {
+    const btn = document.createElement("button");
+    btn.className = "reading-opt-btn";
+    btn.type = "button";
+    btn.disabled = listenState.checked;
+    if (listenState.checked) {
+      if (optObj.origIdx === item.answerIndex) btn.classList.add("correct");
+      else if (optObj.origIdx === listenState.selectedOrigIdx) btn.classList.add("wrong");
+    }
+    btn.innerHTML = `<kbd>${btnIdx + 1}</kbd> <span>${optObj.text}</span>`;
+    btn.addEventListener("click", () => checkListeningAnswer(optObj.origIdx));
+    listenOptionsGrid.appendChild(btn);
+  });
+
+  if (!listenState.checked) listenFeedback.classList.add("hidden");
+}
+
+function checkListeningAnswer(selectedOrigIdx) {
+  const items = getCurrentItemsList();
+  if (items.length === 0 || listenState.checked) return;
+  const item = items[listenState.index];
+
+  listenState.checked = true;
+  listenState.selectedOrigIdx = selectedOrigIdx;
+  listenState.showScript = true;
+
+  const isCorrect = selectedOrigIdx === item.answerIndex;
+  listenFeedback.classList.remove("hidden", "is-correct", "is-wrong");
+
+  if (isCorrect) {
+    listenFeedback.classList.add("is-correct");
+    saveProgress(item.id, 2);
+    listenFeedback.innerHTML =
+      `<div class="quiz-feedback-title">⭕ 정답입니다!</div>` +
+      `<p class="quiz-feedback-tip">💡 ${item.tip}</p>`;
+  } else {
+    listenFeedback.classList.add("is-wrong");
+    saveProgress(item.id, 1);
+    const existing = wrongNotesMap[item.id];
+    wrongNotesMap[item.id] = {
+      ...item,
+      scriptLabel: "N5 기초 청해",
+      wrongCount: existing ? existing.wrongCount + 1 : 1,
+      updatedAt: Date.now()
+    };
+    saveWrongNotes();
+    listenFeedback.innerHTML =
+      `<div class="quiz-feedback-title">❌ 정답: ${item.options[item.answerIndex]}</div>` +
+      `<p class="quiz-feedback-tip">💡 ${item.tip}</p>`;
+  }
+
+  updateProgressUI();
+  renderListeningUI();
 }
 
 // [1-0] 동사·형용사 활용 규칙표 렌더링
@@ -1732,13 +2235,14 @@ function buildFlashcardDeck(shouldShuffle = false) {
   fcIndex = 0;
   fcIsFlipped = false;
 
-  const showHintBtn = ["words", "n5_vocab", "n5_kanji", "n5_conj"].includes(currentScript);
+  const showHintBtn = ["words", "n5_vocab", "n5_kanji", "n5_conj", "n5_reading", "n5_listening"].includes(currentScript);
   fcToggleReadingBtn.classList.toggle("hidden", !showHintBtn);
   syncFuriganaButtonsUI();
   renderFlashcard();
 }
 
 function renderFlashcard() {
+  stopListeningPlayback();
   if (fcDeck.length === 0) {
     fcEmptyState.classList.remove("hidden");
     fcStudyArea.classList.add("hidden");
@@ -1762,9 +2266,29 @@ function renderFlashcard() {
   // 별표(★) 카드는 앞면에서 정답 스포일러 방지를 위해 발음 버튼 잠금
   const lockFrontSpeak = card.starIndex !== undefined && !fcIsFlipped;
   fcFrontSpeakBtn.disabled = lockFrontSpeak;
-  fcFrontSpeakBtn.innerHTML = lockFrontSpeak ? "🔒 뒤집고 발음 듣기" : `🔊 발음 듣기 <kbd>R</kbd>`;
+  fcFrontSpeakBtn.innerHTML = lockFrontSpeak
+    ? "🔒 뒤집고 발음 듣기"
+    : (card.type === "hidden_listen" || card.type === "quick_reply" || card.type === "dialogue")
+    ? `🔊 듣기 재생 <kbd>R</kbd>`
+    : `🔊 발음 듣기 <kbd>R</kbd>`;
 
-  if (card.forms) {
+  if (card.type === "short" || card.type === "info") {
+    fcFrontSub.textContent = `${card.typeLabel} · 클릭해 정답 확인`;
+    fcFrontSub.classList.remove("hidden");
+    fcFrontChar.className = "fc-front-char star-size";
+    fcFrontChar.innerHTML = `<strong>${card.title}</strong><br><span style="font-size:0.86rem;color:#475569;">${card.question}</span>`;
+    fcBackChar.textContent = card.title.split(" (")[0];
+    fcBackReading.textContent = card.options[card.answerIndex];
+    fcBackTip.innerHTML = `${card.type === "info" ? card.ko : card.lines.map((l) => l.jp).join(" ")}<br><span style="color:#64748b;">💡 ${card.tip}</span>`;
+  } else if (card.type === "hidden_listen" || card.type === "quick_reply" || card.type === "dialogue") {
+    fcFrontSub.textContent = `${card.typeLabel} · 소리를 듣고 대답해 보세요`;
+    fcFrontSub.classList.remove("hidden");
+    fcFrontChar.className = "fc-front-char star-size";
+    fcFrontChar.innerHTML = `🎧 ${card.question}`;
+    fcBackChar.textContent = card.options[card.answerIndex];
+    fcBackReading.textContent = `${card.lines.length}줄 대본`;
+    fcBackTip.innerHTML = `${renderListeningScriptHtml(card, showFuri)}<div style="margin-top:6px;color:#64748b;">💡 ${card.tip}</div>`;
+  } else if (card.forms) {
     fcFrontSub.textContent = showFuri ? `${card.groupLabel} · ${card.reading}` : card.groupLabel;
     fcFrontSub.classList.remove("hidden");
     fcFrontChar.textContent = card.base;
@@ -1835,7 +2359,14 @@ function flipFlashcard() {
   if (fcDeck.length === 0) return;
   fcIsFlipped = !fcIsFlipped;
   flashcardEl.classList.toggle("is-flipped", fcIsFlipped);
-  if (fcIsFlipped) speakJapanese(getSpeakableText(fcDeck[fcIndex]));
+  if (fcIsFlipped) {
+    const c = fcDeck[fcIndex];
+    if (c && (c.type === "hidden_listen" || c.type === "quick_reply" || c.type === "dialogue")) {
+      playListeningSequence(c);
+    } else {
+      speakJapanese(getSpeakableText(c));
+    }
+  }
 }
 
 function evaluateFlashcard(scoreValue) {
@@ -1869,6 +2400,7 @@ function evaluateFlashcard(scoreValue) {
  */
 
 function renderQuizHome() {
+  stopListeningPlayback();
   quizState.isPlaying = false;
   quizSetupPanel.classList.remove("hidden");
   quizPlayPanel.classList.add("hidden");
@@ -1886,6 +2418,14 @@ function renderQuizHome() {
     qTypeBtn1.textContent = "★ 별표 고르기";
     qTypeBtn2.textContent = "완성 문장 → 뜻";
     qTypeBtn3.textContent = "혼합 출제";
+  } else if (currentScript === "n5_reading") {
+    qTypeBtn1.textContent = "독해 4지선다";
+    qTypeBtn2.textContent = "지문 이해";
+    qTypeBtn3.textContent = "전체 혼합";
+  } else if (currentScript === "n5_listening") {
+    qTypeBtn1.textContent = "청해 듣기";
+    qTypeBtn2.textContent = "소리·대화";
+    qTypeBtn3.textContent = "전체 혼합";
   } else if (currentScript === "n5_grammar") {
     qTypeBtn1.textContent = "문법 빈칸 문제";
     qTypeBtn2.textContent = "문형 → 뜻";
@@ -1955,6 +2495,8 @@ function renderQuizHome() {
 
 // ※ 주의: starIndex 체크를 chunks 체크보다 먼저 해야 별표 배열 문항이 어순 조립으로 오인되지 않음
 function getItemKind(item) {
+  if (item.type === "short" || item.type === "info") return "n5_reading";
+  if (item.type === "hidden_listen" || item.type === "quick_reply" || item.type === "dialogue") return "n5_listening";
   if (item.forms) return "n5_conj";
   if (item.starIndex !== undefined) return "n5_star";
   if (item.kanji) return "n5_kanji";
@@ -1967,6 +2509,42 @@ function getItemKind(item) {
 function buildQuizQuestionObject(item, allPool) {
   const kind = getItemKind(item);
   const mode = quizQuestionType === "mixed" ? (Math.random() < 0.5 ? "forward" : "reverse") : quizQuestionType;
+
+  // [v2.10 신규] 실전 독해(단문·정보 검색) 4지선다 퀴즈
+  if (kind === "n5_reading") {
+    const showFuri = studyStats.showFurigana !== false;
+    const footHtml = item.infoFoot ? `<div class="reading-foot" style="margin-top:6px;">${item.infoFoot}</div>` : "";
+    const choices = shuffleArray(item.options.map((label, origIdx) => ({ label, isCorrect: origIdx === item.answerIndex })));
+    return {
+      item,
+      promptType: `JLPT N5 ${item.typeLabel} · ${item.title}`,
+      subText: item.question,
+      mainText: "",
+      mainHtml: `<div style="text-align:left;font-size:0.86rem;font-weight:700;">${renderReadingBodyHtml(item, showFuri)}${footHtml}</div>`,
+      isStarPrompt: true,
+      hideSpeakBeforeAnswer: false,
+      speakText: getReadingSpeakText(item),
+      options: choices,
+      answerSummary: item.options[item.answerIndex]
+    };
+  }
+
+  // [v2.10 신규] 기초 청해(TTS) 4지선다 퀴즈 (정답 전 대본 비공개 + 순차 재생)
+  if (kind === "n5_listening") {
+    const choices = shuffleArray(item.options.map((label, origIdx) => ({ label, isCorrect: origIdx === item.answerIndex })));
+    return {
+      item,
+      promptType: `JLPT N5 ${item.typeLabel} · 소리를 듣고 답하세요`,
+      subText: item.question,
+      mainText: item.type === "dialogue" ? `🎧 대화 (${item.lines.length}줄) · 재생 버튼을 누르세요` : "🎧 소리 문제 · 재생 버튼을 누르세요",
+      isWordPrompt: true,
+      hideSpeakBeforeAnswer: false,
+      useListeningSeq: true,
+      speakText: getSpeakableText(item),
+      options: choices,
+      answerSummary: item.options[item.answerIndex]
+    };
+  }
 
   if (kind === "n5_conj") {
     let pick = "Te";
@@ -2147,7 +2725,9 @@ function startQuiz(isWrongMode = false) {
     ...N5_GRAMMAR_DATA, ...N5_CATALOG.n5_vocab.items, ...N5_BUILDER_DATA,
     ...(typeof N5_KANJI_DATA !== "undefined" ? N5_KANJI_DATA : []),
     ...(typeof N5_CONJ_DATA !== "undefined" ? N5_CONJ_DATA : []),
-    ...(typeof N5_STAR_DATA !== "undefined" ? N5_STAR_DATA : [])
+    ...(typeof N5_STAR_DATA !== "undefined" ? N5_STAR_DATA : []),
+    ...(typeof N5_READING_DATA !== "undefined" ? N5_READING_DATA : []),
+    ...(typeof N5_LISTENING_DATA !== "undefined" ? N5_LISTENING_DATA : [])
   ].filter((i) => i.char !== null);
 
   const questions = shuffleArray(targetItems).slice(0, 10).map((item) => buildQuizQuestionObject(item, allPool));
@@ -2160,6 +2740,7 @@ function startQuiz(isWrongMode = false) {
 }
 
 function renderQuizQuestion() {
+  stopListeningPlayback();
   const total = quizState.questions.length;
   const idx = quizState.currentIndex;
   const q = quizState.questions[idx];
@@ -2186,6 +2767,9 @@ function renderQuizQuestion() {
   if (q.hideSpeakBeforeAnswer) {
     quizSpeakBtn.disabled = true;
     quizSpeakBtn.textContent = "🔒 정답 확인 후 발음 듣기";
+  } else if (q.useListeningSeq) {
+    quizSpeakBtn.disabled = false;
+    quizSpeakBtn.innerHTML = q.item.type === "dialogue" ? `🔊 대화 순차 재생 <kbd>R</kbd>` : `🔊 문제 듣기 재생 <kbd>R</kbd>`;
   } else {
     quizSpeakBtn.disabled = false;
     quizSpeakBtn.innerHTML = `🔊 발음 듣기 <kbd>R</kbd>`;
@@ -2225,8 +2809,10 @@ function handleQuizAnswer(selectedOptIndex) {
   });
 
   quizSpeakBtn.disabled = false;
-  quizSpeakBtn.innerHTML = `🔊 발음 듣기 <kbd>R</kbd>`;
-  speakJapanese(q.speakText || getSpeakableText(q.item));
+  quizSpeakBtn.innerHTML = q.useListeningSeq ? `🔊 다시 듣기 <kbd>R</kbd>` : `🔊 발음 듣기 <kbd>R</kbd>`;
+  if (!q.useListeningSeq && q.item.type !== "short" && q.item.type !== "info") {
+    speakJapanese(q.speakText || getSpeakableText(q.item));
+  }
   recordDailyActivity();
 
   if (isCorrect) {
@@ -2257,7 +2843,13 @@ function handleQuizAnswer(selectedOptIndex) {
     updateProgressUI();
   }
 
-  if (q.item.forms) {
+  if (q.item.type === "short" || q.item.type === "info") {
+    const tr = q.item.type === "info" ? q.item.ko : q.item.lines.map((l) => l.ko).join(" ");
+    quizFeedbackTip.textContent = `💡 해석: ${tr} — ${q.item.tip}`;
+  } else if (q.item.type === "hidden_listen" || q.item.type === "quick_reply" || q.item.type === "dialogue") {
+    const sc = q.item.lines.map((l) => `${l.speaker === "M" ? "남" : l.speaker === "F" ? "여" : "안내"}: ${l.jp}`).join(" / ");
+    quizFeedbackTip.textContent = `📜 대본: ${sc} — 💡 ${q.item.tip}`;
+  } else if (q.item.forms) {
     const summary = q.item.forms.map((f) => `${f.label}: ${f.text}`).join(" · ");
     quizFeedbackTip.textContent = `💡 ${summary} — ${q.item.tip}`;
   } else if (q.item.starIndex !== undefined) {
@@ -2335,6 +2927,7 @@ function switchCategory(targetCategory) {
 }
 
 function switchMainView(targetTab) {
+  stopListeningPlayback();
   currentView = targetTab;
   document.querySelectorAll(".nav-item").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === targetTab));
 
@@ -2351,7 +2944,7 @@ function switchMainView(targetTab) {
 
   if (isHome) {
     homeView.classList.remove("hidden");
-    versionBadge.textContent = "v2.9 · JLPT N5";
+    versionBadge.textContent = "v2.10 · JLPT N5";
     versionBadge.classList.remove("v1-mode");
     renderHomeDashboard();
   } else if (targetTab === "chart") {
@@ -2431,12 +3024,8 @@ startDueReviewBtn.addEventListener("click", () => {
   switchMainView("flashcard");
 });
 if (toggleFuriganaBtn) toggleFuriganaBtn.addEventListener("click", toggleFurigana);
-document.querySelectorAll(".speed-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".speed-btn").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    speechRate = Number(btn.dataset.rate);
-  });
+document.querySelectorAll(".speed-btn, .listen-speed-btn").forEach((btn) => {
+  btn.addEventListener("click", () => setSpeechRate(btn.dataset.rate));
 });
 
 // 활용 규칙표 열기·닫기 토글
@@ -2503,13 +3092,49 @@ starSpeakBtn.addEventListener("click", () => {
 starPrevBtn.addEventListener("click", () => loadStarPuzzle(starState.index - 1));
 starNextBtn.addEventListener("click", () => loadStarPuzzle(starState.index + 1));
 
+// [v2.10] 실전 독해 무대 버튼
+readingSpeakBtn.addEventListener("click", () => {
+  const items = getCurrentItemsList();
+  if (items[readingState.index]) speakJapanese(getReadingSpeakText(items[readingState.index]));
+});
+readingToggleKoBtn.addEventListener("click", () => {
+  readingState.showKo = !readingState.showKo;
+  renderReadingUI();
+});
+readingPrevBtn.addEventListener("click", () => loadReadingPuzzle(readingState.index - 1));
+readingNextBtn.addEventListener("click", () => loadReadingPuzzle(readingState.index + 1));
+
+// [v2.10] 기초 청해(TTS) 무대 버튼
+listenPlayBtn.addEventListener("click", () => {
+  const items = getCurrentItemsList();
+  if (items[listenState.index]) {
+    playListeningSequence(items[listenState.index], (msg) => {
+      listenStatusText.textContent = msg;
+    });
+  }
+});
+listenStopBtn.addEventListener("click", () => {
+  stopListeningPlayback();
+  listenStatusText.textContent = "재생을 정지했습니다.";
+});
+listenToggleScriptBtn.addEventListener("click", () => {
+  listenState.showScript = !listenState.showScript;
+  renderListeningUI();
+});
+listenPrevBtn.addEventListener("click", () => loadListeningPuzzle(listenState.index - 1));
+listenNextBtn.addEventListener("click", () => loadListeningPuzzle(listenState.index + 1));
+
 // 플래시카드 버튼
 flashcardEl.addEventListener("click", flipFlashcard);
 fcFrontSpeakBtn.addEventListener("click", (e) => {
   e.stopPropagation();
   const card = fcDeck[fcIndex];
   if (!card || (card.starIndex !== undefined && !fcIsFlipped)) return;
-  speakJapanese(getSpeakableText(card));
+  if (card.type === "hidden_listen" || card.type === "quick_reply" || card.type === "dialogue") {
+    playListeningSequence(card);
+  } else {
+    speakJapanese(getSpeakableText(card));
+  }
 });
 fcBackSpeakBtn.addEventListener("click", (e) => {
   e.stopPropagation();
@@ -2548,7 +3173,8 @@ quizSpeakBtn.addEventListener("click", () => {
   if (!quizState.isPlaying) return;
   const q = quizState.questions[quizState.currentIndex];
   if (q.hideSpeakBeforeAnswer && !quizState.answered) return;
-  speakJapanese(q.speakText || getSpeakableText(q.item));
+  if (q.useListeningSeq) playListeningSequence(q.item);
+  else speakJapanese(q.speakText || getSpeakableText(q.item));
 });
 quizNextBtn.addEventListener("click", () => {
   if (!quizState.isPlaying) return;
@@ -2586,8 +3212,9 @@ document.addEventListener("keydown", (event) => {
   if (currentView === "home" || (aboutModalEl && !aboutModalEl.classList.contains("hidden"))) return;
 
   if (key === "s") {
-    const nextBtn = speechRate === 1.0 ? document.getElementById("speedSlow") : document.getElementById("speedNormal");
-    nextBtn.click();
+    const rates = [1.0, 0.7, 1.2];
+    const nextRate = rates[(rates.indexOf(speechRate) + 1) % rates.length];
+    setSpeechRate(nextRate);
     return;
   }
 
@@ -2596,7 +3223,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
-  if (currentView === "chart" && currentScript !== "n5_builder" && currentScript !== "n5_star") {
+  if (currentView === "chart" && !["n5_builder", "n5_star", "n5_reading", "n5_listening"].includes(currentScript)) {
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
       event.preventDefault();
       moveStudySelectionByArrow(event.key);
@@ -2627,6 +3254,29 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
+  // [v2.10] 독해·청해 무대 단축키 (1~4: 보기 선택, R: 지문/음성 재생, 방향키: 이전/다음)
+  if (currentView === "chart" && isReadingMode()) {
+    if (!readingState.checked && ["1", "2", "3", "4"].includes(key)) {
+      const opt = readingState.shuffledOptions[Number(key) - 1];
+      if (opt) checkReadingAnswer(opt.origIdx);
+    } else if (key === "r") {
+      readingSpeakBtn.click();
+    } else if (event.key === "ArrowLeft") readingPrevBtn.click();
+    else if (event.key === "ArrowRight") readingNextBtn.click();
+    return;
+  }
+  if (currentView === "chart" && isListeningMode()) {
+    if (!listenState.checked && ["1", "2", "3", "4"].includes(key)) {
+      const opt = listenState.shuffledOptions[Number(key) - 1];
+      if (opt) checkListeningAnswer(opt.origIdx);
+    } else if (key === "r" || event.code === "Space") {
+      event.preventDefault();
+      listenPlayBtn.click();
+    } else if (event.key === "ArrowLeft") listenPrevBtn.click();
+    else if (event.key === "ArrowRight") listenNextBtn.click();
+    return;
+  }
+
   if (currentView === "flashcard") {
     if (event.code === "Space" || event.key === "Enter") { event.preventDefault(); flipFlashcard(); }
     else if (key === "r" && fcDeck[fcIndex]) {
@@ -2642,7 +3292,8 @@ document.addEventListener("keydown", (event) => {
     if (key === "r") {
       const q = quizState.questions[quizState.currentIndex];
       if (!(q.hideSpeakBeforeAnswer && !quizState.answered)) {
-        speakJapanese(q.speakText || getSpeakableText(q.item));
+        if (q.useListeningSeq) playListeningSequence(q.item);
+        else speakJapanese(q.speakText || getSpeakableText(q.item));
       }
     } else if (!quizState.answered && ["1", "2", "3", "4"].includes(key)) handleQuizAnswer(Number(key) - 1);
     else if (quizState.answered && (event.code === "Space" || event.key === "Enter")) { event.preventDefault(); quizNextBtn.click(); }

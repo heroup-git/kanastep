@@ -5,7 +5,7 @@
   <!-- 모바일·태블릿 화면 크기에 맞게 비율을 자동 조정 -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <!-- 브라우저 상단 탭 제목 -->
-  <title>KanaStep v2.9 - JLPT N5 활용 · 문법 60 · ★ 배열</title>
+  <title>KanaStep v2.10 - JLPT N5 실전 독해 & 청해</title>
 
   <!-- [PWA 설정] 앱 명함(manifest.json), 상단 바 색상, 벡터 아이콘 연결 -->
   <link rel="manifest" href="./manifest.json">
@@ -26,11 +26,11 @@
     <!-- 1. 상단 공통 타이틀 바 -->
     <header class="app-header">
       <div class="title-row">
-        <!-- 벡터 아이콘 + 영문 KanaStep + 버전 배지(v2.9 통일) -->
+        <!-- 벡터 아이콘 + 영문 KanaStep + 버전 배지(v2.10 통일) -->
         <h1 class="brand-title">
           <img src="./icon.svg" alt="KanaStep 로고" class="brand-icon">
           <span class="brand-name">KanaStep</span>
-          <span id="versionBadge" class="badge">v2.9 · JLPT N5</span>
+          <span id="versionBadge" class="badge">v2.10 · JLPT N5</span>
         </h1>
         <!-- 정보(ℹ️) 버튼과 초기화 버튼 -->
         <div class="header-actions">
@@ -53,7 +53,7 @@
           <button id="startDueReviewBtn" class="due-action-btn" type="button">지금 복습하기</button>
         </div>
 
-        <!-- 1차 탭 (v1: 3개 / v2: 어휘·한자·활용·문법·어순·★배열 6개) -->
+        <!-- 1차 탭 (v1: 3개 / v2: 어휘·한자·활용·문법·어순·★배열·독해·청해 8개) -->
         <div id="scriptTabsContainer" class="script-tabs" role="tablist"></div>
 
         <!-- 2차 세부 분류 탭 (자바스크립트가 동적으로 생성) -->
@@ -77,12 +77,13 @@
       <div class="control-left-group">
         <span class="control-label">속도 <kbd>S</kbd></span>
         <div class="speed-group">
-          <button id="speedNormal" class="speed-btn active" type="button" data-rate="1.0">1.0x</button>
           <button id="speedSlow" class="speed-btn" type="button" data-rate="0.7">0.7x</button>
+          <button id="speedNormal" class="speed-btn active" type="button" data-rate="1.0">1.0x</button>
+          <button id="speedFast" class="speed-btn" type="button" data-rate="1.2">1.2x</button>
         </div>
       </div>
       <!-- 후리가나(한자 읽기 힌트) 전역 ON/OFF 토글 버튼 -->
-      <button id="toggleFuriganaBtn" class="furigana-btn active" type="button" title="단어·예문·활용·별표 문장의 읽기(히라가나) 표시 켜기/끄기">
+      <button id="toggleFuriganaBtn" class="furigana-btn active" type="button" title="단어·예문·활용·독해·청해 대본의 읽기(히라가나) 표시 켜기/끄기">
         あ 읽기 ON <kbd>F</kbd>
       </button>
     </section>
@@ -143,7 +144,7 @@
         </div>
       </section>
 
-      <!-- [0-4] 단계별 통합 진도 카드 (v2 JLPT N5 6개 영역 + v1 입문 3개 영역) -->
+      <!-- [0-4] 단계별 통합 진도 카드 (v2 JLPT N5 8개 영역 + v1 입문 3개 영역) -->
       <section class="home-section">
         <div class="home-section-header">
           <h3>🎯 v2 기초 · JLPT N5 시험 대비</h3>
@@ -367,6 +368,87 @@
         </div>
       </section>
 
+      <!-- [1-F2] [신규] JLPT N5 실전 독해 무대 (단문 12 + 정보 검색 6 = 18세트) -->
+      <section class="detail-card hidden" id="readingStageCard">
+        <div class="fc-status-row">
+          <span id="readingCounter" class="fc-counter">지문 1 / 18</span>
+          <span id="readingTypeBadge" class="pos-badge">단문 독해</span>
+          <span id="readingSrsBadge" class="srs-pill">미학습</span>
+        </div>
+
+        <div class="reading-passage-card">
+          <h3 id="readingTitle" class="reading-title">지문 제목</h3>
+          <p id="readingSubtitle" class="reading-subtitle hidden"></p>
+          <!-- 단문 지문 줄 목록 또는 정보 검색 표(메뉴판·시간표·안내문)가 동적으로 채워짐 -->
+          <div id="readingBody" class="reading-body"></div>
+          <p id="readingFoot" class="reading-foot hidden"></p>
+
+          <div class="reading-tools">
+            <button id="readingSpeakBtn" class="fc-speak-btn" type="button">🔊 지문 듣기</button>
+            <button id="readingToggleKoBtn" class="star-hint-btn" type="button">🇰🇷 해석 보기</button>
+          </div>
+          <div id="readingKoBox" class="reading-ko-box hidden"></div>
+        </div>
+
+        <div class="reading-q-box">
+          <span class="face-label">문제를 읽고 알맞은 정답을 고르세요</span>
+          <p id="readingQuestion" class="reading-question-text"></p>
+          <div id="readingOptionsGrid" class="reading-options-grid"></div>
+        </div>
+
+        <div id="readingFeedback" class="quiz-feedback-box hidden" style="margin-top: 10px;"></div>
+
+        <div class="fc-nav-row" style="margin-top: 12px; margin-bottom: 0;">
+          <button id="readingPrevBtn" class="fc-nav-btn" type="button">◀ 이전 지문</button>
+          <button id="readingNextBtn" class="fc-nav-btn" type="button">다음 지문 ▶</button>
+        </div>
+      </section>
+
+      <!-- [1-F3] [신규] JLPT N5 기초 청해(TTS) 무대 (숨김듣기 12 + 즉시응답 30 + 대화 15 = 57문항) -->
+      <section class="detail-card hidden" id="listeningStageCard">
+        <div class="fc-status-row">
+          <span id="listenCounter" class="fc-counter">문항 1 / 57</span>
+          <span id="listenTypeBadge" class="pos-badge">즉시 응답</span>
+          <span id="listenSrsBadge" class="srs-pill">미학습</span>
+        </div>
+
+        <div class="listen-player-card">
+          <span id="listenQuestionLabel" class="face-label">소리를 듣고 알맞은 답을 고르세요</span>
+          <p id="listenQuestionText" class="listen-question-text"></p>
+
+          <!-- 화자(남/여/안내) 재생 상태 표시줄 -->
+          <div id="listenSpeakerBar" class="listen-speaker-bar"></div>
+          <div id="listenStatusText" class="listen-status-text">재생 버튼을 눌러 문제를 들어 보세요</div>
+
+          <div class="listen-controls">
+            <button id="listenPlayBtn" class="quiz-primary-btn" type="button">🔊 듣기 재생</button>
+            <button id="listenStopBtn" class="fc-nav-btn" type="button" disabled>⏹ 정지</button>
+          </div>
+
+          <div class="listen-speed-row">
+            <span class="listen-speed-label">청해 배속:</span>
+            <button class="listen-speed-btn" type="button" data-rate="0.7">0.7x 천천히</button>
+            <button class="listen-speed-btn active" type="button" data-rate="1.0">1.0x 보통</button>
+            <button class="listen-speed-btn" type="button" data-rate="1.2">1.2x 빠르게</button>
+          </div>
+
+          <div class="reading-tools" style="margin-top: 8px;">
+            <button id="listenToggleScriptBtn" class="star-hint-btn" type="button">📜 대본 보기</button>
+          </div>
+          <!-- 대본(정답 확인 전 기본 숨김) -->
+          <div id="listenScriptBox" class="listen-script-box hidden"></div>
+        </div>
+
+        <div id="listenOptionsGrid" class="reading-options-grid"></div>
+
+        <div id="listenFeedback" class="quiz-feedback-box hidden" style="margin-top: 10px;"></div>
+
+        <div class="fc-nav-row" style="margin-top: 12px; margin-bottom: 0;">
+          <button id="listenPrevBtn" class="fc-nav-btn" type="button">◀ 이전 문항</button>
+          <button id="listenNextBtn" class="fc-nav-btn" type="button">다음 문항 ▶</button>
+        </div>
+      </section>
+
       <!-- [1-G] 50음도 표 영역 -->
       <main id="kanaChartSection" class="chart-section hidden">
         <div id="columnHeaders" class="column-headers"></div>
@@ -567,9 +649,9 @@
         </div>
 
         <div class="about-row">
-          <span class="about-label">📚 현재 탑재 콘텐츠 (v2.9)</span>
+          <span class="about-label">📚 현재 탑재 콘텐츠 (v2.10)</span>
           <p class="about-desc">
-            히라가나·가타카나(208자) · 입문 단어(100) · N5 어휘(500) · N5 한자(100) · 동사·형용사 활용(45) · N5 핵심 문법(60) · 어순 조립(15) · 실전 ★ 배열(30)
+            히라가나·가타카나(208자) · 입문 단어(100) · N5 어휘(500) · 한자(100) · 활용(45) · 문법(60) · 어순(15) · ★ 배열(30) · 실전 독해(18) · 기초 청해(57)
           </p>
         </div>
 
@@ -590,7 +672,7 @@
     </div>
   </div>
 
-  <!-- 데이터 파일 10종 -> 핵심 동작(app.js) -> 정보 모달(about.js) -> PWA 등록(pwa.js) -->
+  <!-- 데이터 파일 12종 -> 핵심 동작(app.js) -> 정보 모달(about.js) -> PWA 등록(pwa.js) -->
   <!-- ※ 순서 중요: n5_data.js가 N5_CATALOG와 N5_GRAMMAR_DATA를 만든 뒤 확장팩 파일들이 이어 붙임 -->
   <script src="data.js"></script>
   <script src="words_data.js"></script>
@@ -602,6 +684,8 @@
   <script src="n5_conj_data.js"></script>
   <script src="n5_grammar_pack2.js"></script>
   <script src="n5_star_data.js"></script>
+  <script src="n5_reading_data.js"></script>
+  <script src="n5_listening_data.js"></script>
   <script src="app.js"></script>
   <script src="about.js"></script>
   <script src="pwa.js"></script>

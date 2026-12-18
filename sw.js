@@ -1,15 +1,15 @@
 /**
  * ============================================================
- * KanaStep 서비스 워커 (Service Worker) v2.9
- * - 2단계 확장팩(n5_conj_data.js, n5_grammar_pack2.js, n5_star_data.js) 오프라인 등록
- * - CACHE_NAME을 v2-9로 올려 기기가 최신 버전을 즉시 받아오도록 처리
+ * KanaStep 서비스 워커 (Service Worker) v2.10
+ * - 3단계 확장팩(n5_reading_data.js, n5_listening_data.js) 오프라인 등록
+ * - CACHE_NAME을 v2-10으로 올려 기기가 최신 버전을 즉시 받아오도록 처리
  * ============================================================
  */
 
 // 보관함(캐시) 이름 — 버전 글자를 바꾸면 기기가 옛날 파일을 비우고 새 파일을 받아옴
-const CACHE_NAME = "kanastep-cache-v2-9";
+const CACHE_NAME = "kanastep-cache-v2-10";
 
-// 오프라인 실행을 위해 미리 기기에 저장해 둘 필수 파일 전체 목록 (총 18개)
+// 오프라인 실행을 위해 미리 기기에 저장해 둘 필수 파일 전체 목록 (총 20개)
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -24,6 +24,8 @@ const CORE_FILES = [
   "./n5_conj_data.js",
   "./n5_grammar_pack2.js",
   "./n5_star_data.js",
+  "./n5_reading_data.js",
+  "./n5_listening_data.js",
   "./app.js",
   "./about.js",
   "./pwa.js",
@@ -39,7 +41,7 @@ self.addEventListener("install", (event) => {
   self.skipWaiting();
 });
 
-// [2단계: 활성화] 이전 버전(v2-8 등)의 낡은 캐시 보관함 자동 삭제
+// [2단계: 활성화] 이전 버전의 낡은 캐시 보관함 자동 삭제
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => {
