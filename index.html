@@ -5,7 +5,7 @@
   <!-- 모바일·태블릿 화면 크기에 맞게 비율을 자동 조정 -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <!-- 브라우저 상단 탭 제목 -->
-  <title>KanaStep v2.11 - JLPT N5 모의고사 & 정답률 분석</title>
+  <title>KanaStep v2.12 - JLPT N5 어휘 800 완성판</title>
 
   <!-- [PWA 설정] 앱 명함(manifest.json), 상단 바 색상, 벡터 아이콘 연결 -->
   <link rel="manifest" href="./manifest.json">
@@ -26,11 +26,11 @@
     <!-- 1. 상단 공통 타이틀 바 -->
     <header class="app-header">
       <div class="title-row">
-        <!-- 벡터 아이콘 + 영문 KanaStep + 버전 배지(v2.11 통일) -->
+        <!-- 벡터 아이콘 + 영문 KanaStep + 버전 배지(v2.12 통일) -->
         <h1 class="brand-title">
           <img src="./icon.svg" alt="KanaStep 로고" class="brand-icon">
           <span class="brand-name">KanaStep</span>
-          <span id="versionBadge" class="badge">v2.11 · JLPT N5</span>
+          <span id="versionBadge" class="badge">v2.12 · JLPT N5</span>
         </h1>
         <!-- 정보(ℹ️) 버튼과 초기화 버튼 -->
         <div class="header-actions">
@@ -64,7 +64,7 @@
         <div class="progress-box">
           <div class="progress-info">
             <span id="progressLabel">N5 어휘·표현 마스터 진도</span>
-            <strong id="progressText">0 / 500개 (0%)</strong>
+            <strong id="progressText">0 / 800개 (0%)</strong>
           </div>
           <div class="progress-track">
             <div id="progressFill" class="progress-fill" style="width: 0%;"></div>
@@ -197,7 +197,7 @@
         </div>
       </section>
 
-      <!-- [1-B] v1 기초단어 & v2 N5 어휘(500)·문법(60) 상세 카드 -->
+      <!-- [1-B] v1 기초단어 & v2 N5 어휘(800)·문법(60) 상세 카드 -->
       <section class="detail-card hidden" id="wordDetailCard">
         <div class="word-detail-top">
           <div>
@@ -793,9 +793,9 @@
         </div>
 
         <div class="about-row">
-          <span class="about-label">📚 현재 탑재 콘텐츠 (v2.11 · N5 완성)</span>
+          <span class="about-label">📚 현재 탑재 콘텐츠 (v2.12 · N5 어휘 800 완성)</span>
           <p class="about-desc">
-            히라가나·가타카나(208자) · 입문 단어(100) · N5 어휘(500) · 한자(100) · 활용(45) · 문법(60) · 어순(15) · ★ 배열(30) · 독해(18) · 청해(57) · 타이머 미니 모의고사(3종) · 영역별 정답률 그래프
+            히라가나·가타카나(208자) · 입문 단어(100) · N5 어휘(800 목표·중복 자동제외) · 한자(100) · 활용(45) · 문법(60) · 어순(15) · ★ 배열(30) · 독해(18) · 청해(57) · 타이머 미니 모의고사(3종) · 영역별 정답률 그래프
           </p>
         </div>
 
@@ -824,6 +824,7 @@
   <script src="n5_vocab_extra.js"></script>
   <script src="n5_expansion_pack2.js"></script>
   <script src="n5_vocab_pack3.js"></script>
+  <script src="n5_vocab_pack4.js"></script>
   <script src="n5_kanji_data.js"></script>
   <script src="n5_conj_data.js"></script>
   <script src="n5_grammar_pack2.js"></script>

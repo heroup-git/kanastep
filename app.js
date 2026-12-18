@@ -1,15 +1,15 @@
 /**
  * ============================================================
- * KanaStep v2.11 핵심 동작 코드 (N5 완성)
+ * KanaStep v2.12 핵심 동작 코드 (N5 어휘 800 완성)
  * - [2단계 완성] 동사·형용사 활용 규칙표(5종) 및 변환 드릴(45종) 탭 신설
  * - [2단계 완성] JLPT N5 핵심 문법 30개 -> 60개 확충 (n5_grammar_pack2.js 자동 병합)
  * - [2단계 완성] 실전 별표(★) 문장 배열 30문항 탭 & 問題3 4지선다 퀴즈 추가
- * - [유지] 어휘 500개, 기초 한자 100자, 후리가나 ON/OFF(F), 홈 대시보드,
+ * - [유지] 어휘 800개(pack4 자동 병합·중복 제외), 기초 한자 100자, 후리가나 ON/OFF(F), 홈 대시보드,
  *   D-Day, Streak, SRS 간격 반복, 오답 노트, 백업·복원, 청음(46자) 인덱스 수정
  * ============================================================
  */
 
-// 0. 기존 N5 어휘 25개 + 확장팩(v2.1 + v2.3 + v2.8)을 합쳐 총 500개로 병합
+// 0. 기존 N5 어휘 + 확장팩(v2.1 + v2.3 + v2.8 + v2.12 pack4)을 합쳐 최대 800개로 병합
 if (typeof N5_VOCAB_EXTRA !== "undefined" && typeof N5_CATALOG !== "undefined") {
   N5_CATALOG.n5_vocab.items = [...N5_VOCAB_DATA, ...N5_VOCAB_EXTRA];
 }
@@ -739,7 +739,7 @@ function speakJapanese(text) {
 function exportBackupData() {
   const backupPayload = {
     app: "KanaStep",
-    version: "2.11",
+    version: "2.12",
     exportedAt: new Date().toISOString(),
     progressMap: progressMap,
     wrongNotesMap: wrongNotesMap,
@@ -1006,7 +1006,7 @@ function renderTopNavigation() {
   levelV2Btn.classList.toggle("active", currentLevel === "v2");
 
   if (currentLevel === "v1") {
-    versionBadge.textContent = "v2.11 · 입문";
+    versionBadge.textContent = "v2.12 · 입문";
     versionBadge.classList.add("v1-mode");
     scriptTabsContainer.className = "script-tabs";
     scriptTabsContainer.innerHTML = `
@@ -1015,7 +1015,7 @@ function renderTopNavigation() {
       <button class="script-tab ${currentScript === "words" ? "active" : ""}" type="button" data-script="words">기초 단어 (100)</button>
     `;
   } else {
-    versionBadge.textContent = "v2.11 · JLPT N5";
+    versionBadge.textContent = "v2.12 · JLPT N5";
     versionBadge.classList.remove("v1-mode");
     const vocabCount = N5_CATALOG.n5_vocab.items.length;
     const kanjiCount = N5_CATALOG.n5_kanji ? N5_CATALOG.n5_kanji.items.length : 0;
@@ -1775,7 +1775,7 @@ function selectConjByIndex(index, shouldScroll = false) {
   }
 }
 
-// [1-D] v1 기초 단어 · v2 N5 어휘(500) · 문법(60) · 활용(45) 공용 목록 렌더링
+// [1-D] v1 기초 단어 · v2 N5 어휘(800) · 문법(60) · 활용(45) 공용 목록 렌더링
 function renderItemList() {
   const items = getCurrentItemsList();
   const currentIndex = selectedIndexMap[getTabKey()] || 0;
@@ -3022,7 +3022,7 @@ function switchMainView(targetTab) {
 
   if (isHome) {
     homeView.classList.remove("hidden");
-    versionBadge.textContent = "v2.11 · JLPT N5";
+    versionBadge.textContent = "v2.12 · JLPT N5";
     versionBadge.classList.remove("v1-mode");
     renderHomeDashboard();
   } else if (targetTab === "chart") {
