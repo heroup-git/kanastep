@@ -5,7 +5,7 @@
   <!-- 모바일·태블릿 화면 크기에 맞게 비율을 자동 조정 -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <!-- 브라우저 상단 탭 제목 -->
-  <title>KanaStep v2.10 - JLPT N5 실전 독해 & 청해</title>
+  <title>KanaStep v2.11 - JLPT N5 모의고사 & 정답률 분석</title>
 
   <!-- [PWA 설정] 앱 명함(manifest.json), 상단 바 색상, 벡터 아이콘 연결 -->
   <link rel="manifest" href="./manifest.json">
@@ -26,14 +26,15 @@
     <!-- 1. 상단 공통 타이틀 바 -->
     <header class="app-header">
       <div class="title-row">
-        <!-- 벡터 아이콘 + 영문 KanaStep + 버전 배지(v2.10 통일) -->
+        <!-- 벡터 아이콘 + 영문 KanaStep + 버전 배지(v2.11 통일) -->
         <h1 class="brand-title">
           <img src="./icon.svg" alt="KanaStep 로고" class="brand-icon">
           <span class="brand-name">KanaStep</span>
-          <span id="versionBadge" class="badge">v2.10 · JLPT N5</span>
+          <span id="versionBadge" class="badge">v2.11 · JLPT N5</span>
         </h1>
         <!-- 정보(ℹ️) 버튼과 초기화 버튼 -->
         <div class="header-actions">
+          <button id="themeToggleBtn" class="icon-info-btn" type="button" title="다크/라이트 모드 전환" aria-label="화면 테마 전환">🌙</button>
           <button id="infoBtn" class="icon-info-btn" type="button" title="앱 및 만든 사람 정보" aria-label="앱 정보 보기">ℹ️</button>
           <button id="resetBtn" class="text-btn" type="button" title="모든 학습 기록 초기화">초기화</button>
         </div>
@@ -143,6 +144,9 @@
           <button id="homeStartWrongBtn" class="quiz-wrong-btn" type="button" disabled>📕 오답 노트 집중 복습 (0개)</button>
         </div>
       </section>
+
+      <!-- [0-3B] [v2.11 신규] N5 영역별 정답률 요약 & 미니 모의고사 바로가기 -->
+      <section id="homeAnalyticsSlot" class="home-section"></section>
 
       <!-- [0-4] 단계별 통합 진도 카드 (v2 JLPT N5 8개 영역 + v1 입문 3개 영역) -->
       <section class="home-section">
@@ -536,6 +540,13 @@
     <!-- [화면 3] JLPT 실전 4지선다 퀴즈 & 자동 오답 노트 뷰           -->
     <!-- ============================================================ -->
     <div id="quizView" class="hidden">
+      <!-- [v2.11] 퀴즈 영역 3단 서브 탭 (단원 퀴즈 / 미니 모의고사 / 정답률·기록) -->
+      <div id="quizSubTabs" class="quiz-sub-tabs" role="tablist">
+        <button class="quiz-sub-tab active" type="button" data-subtab="normal">🎯 단원 퀴즈</button>
+        <button class="quiz-sub-tab" type="button" data-subtab="mock">⏱️ 미니 모의</button>
+        <button class="quiz-sub-tab" type="button" data-subtab="analytics">📊 정답률·기록</button>
+      </div>
+
       <section id="quizSetupPanel">
         <div class="quiz-setup-card">
           <h2 class="quiz-section-title">🎯 실전 4지선다 모의 퀴즈</h2>
@@ -608,6 +619,139 @@
           </div>
         </div>
       </section>
+
+      <!-- [v2.11 신규] 타이머 미니 모의고사 설정 화면 -->
+      <section id="mockSetupPanel" class="hidden">
+        <div class="quiz-setup-card">
+          <h2 class="quiz-section-title">⏱️ JLPT N5 타이머 미니 모의고사</h2>
+          <p class="quiz-target-desc">실제 시험 순서(<strong>언어지식 → 독해 → 청해</strong>)대로 진행되며, 제출 후 한 번에 채점·환산합니다.</p>
+          <div id="mockPresetGrid" class="mock-preset-grid"></div>
+          <p id="mockSetupLastInfo" class="mock-setup-last-info"></p>
+          <button id="startMockExamBtn" class="quiz-primary-btn" type="button" style="margin-top:10px;">🚀 타이머 모의고사 시작하기</button>
+        </div>
+        <div class="wrong-note-card">
+          <h3 style="font-size:1rem;font-weight:800;margin-bottom:6px;">📋 실전 시험 안내 (참고)</h3>
+          <ul class="mock-guide-list">
+            <li>풀이 중에는 정답이 즉시 공개되지 않으며, <strong>이전/다음·문항 번호표</strong>로 자유롭게 이동할 수 있습니다.</li>
+            <li>헷갈리는 문항은 <strong>🚩 검토 표시</strong>를 켜 두고 제출 전 다시 확인하세요.</li>
+            <li><strong>청해 문항</strong>은 재생·정지 버튼만 작동하며, 대본은 제출 후 해설에서 공개됩니다.</li>
+            <li><strong>참고 환산 점수:</strong> 실제 JLPT N5(총 180점·언어/독해 120·청해 60)는 상대평가이므로 앱 내 환산은 학습 가늠용입니다.</li>
+            <li>단축키: <kbd>1~4</kbd> 보기 선택 · <kbd>←/→</kbd> 문항 이동 · <kbd>R</kbd> 청해 재생 · <kbd>P</kbd> 타이머 정지</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- [v2.11 신규] 타이머 미니 모의고사 응시 무대 -->
+      <section id="mockPlayPanel" class="hidden">
+        <div class="mock-sticky-bar">
+          <div class="mock-top-row">
+            <span id="mockSectionBadge" class="quiz-mode-badge">① 언어지식 · 어휘</span>
+            <span id="mockTimerDisplay" class="mock-timer-pill">20:00</span>
+            <div class="mock-top-btns">
+              <button id="mockPauseBtn" class="wrong-mini-btn" type="button">⏸ 정지</button>
+              <button id="mockQuitBtn" class="text-btn" type="button">그만하기</button>
+            </div>
+          </div>
+          <div class="mock-progress-row">
+            <span id="mockProgressText" class="quiz-progress-label">문항 1 / 20</span>
+            <span id="mockAnsweredMeta" class="mock-answered-meta">풀이 0/20 · 검토 0</span>
+          </div>
+          <div class="quiz-progress-track" style="margin-bottom:0;">
+            <div id="mockProgressFill" class="quiz-progress-fill" style="width:5%;"></div>
+          </div>
+        </div>
+
+        <div class="mock-stage-body">
+          <div class="quiz-question-box">
+            <div class="mock-q-head">
+              <span id="mockPromptType" class="face-label">알맞은 정답을 고르세요</span>
+              <button id="mockFlagBtn" class="mock-flag-btn" type="button">🏳 검토 표시</button>
+            </div>
+            <div id="mockQuestionSub" class="quiz-question-sub hidden"></div>
+            <div id="mockQuestionMain" class="quiz-question-main word-prompt"></div>
+
+            <div id="mockAudioBar" class="mock-audio-bar hidden">
+              <button id="mockSpeakBtn" class="fc-speak-btn" type="button">🔊 문제 듣기 재생 <kbd>R</kbd></button>
+              <button id="mockStopAudioBtn" class="wrong-mini-btn" type="button">⏹ 정지</button>
+            </div>
+          </div>
+
+          <div id="mockOptionsGrid" class="quiz-options-grid"></div>
+
+          <div class="mock-nav-bar">
+            <button id="mockPrevBtn" class="fc-nav-btn" type="button">◀ 이전 문항</button>
+            <button id="mockSubmitBtn" class="quiz-wrong-btn" type="button">📝 시험지 제출 · 채점</button>
+            <button id="mockNextBtn" class="quiz-primary-btn" type="button">다음 문항 ▶</button>
+          </div>
+
+          <div class="mock-jump-card">
+            <div class="mock-jump-title">문항 번호표 (누르면 바로 이동 · 🚩 검토 표시)</div>
+            <div id="mockJumpGrid" class="mock-jump-grid"></div>
+          </div>
+
+          <!-- 일시 정지 오버레이 (문제 가림) -->
+          <div id="mockPauseOverlay" class="mock-pause-overlay hidden">
+            <div class="mock-pause-card">
+              <h3>⏸ 시험 일시 정지</h3>
+              <p>타이머가 멈췄습니다. 준비되면 계속 진행하세요.</p>
+              <button id="mockResumeBtn" class="quiz-primary-btn" type="button">▶ 시험 계속하기</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- [v2.11 신규] 타이머 미니 모의고사 성적표 & 오답 리뷰 -->
+      <section id="mockResultPanel" class="hidden">
+        <div class="quiz-result-card">
+          <div id="mockResultEmoji" class="result-emoji">🏆</div>
+          <h2 id="mockResultScore" class="result-score">0 / 20 정답 (0점)</h2>
+          <div id="mockResultVerdict" class="mock-verdict-row"></div>
+          <p id="mockResultMessage" class="result-message"></p>
+
+          <div id="mockResultMetrics" class="mock-metrics-grid"></div>
+
+          <div class="mock-result-chart-box">
+            <h4>이번 시험 영역별 정답률</h4>
+            <div id="mockResultSectionBars" class="acc-bars-list"></div>
+          </div>
+
+          <div class="result-actions" style="margin-top:14px;">
+            <button id="mockWeakJumpBtn" class="quiz-primary-btn hidden" type="button">🎯 약한 영역 보강하기</button>
+            <button id="mockReviewWrongBtn" class="quiz-wrong-btn hidden" type="button">📕 틀린 문제 오답 노트 복습</button>
+            <button id="mockRetryBtn" class="fc-nav-btn" type="button">🔄 같은 구성으로 다시 응시</button>
+            <button id="mockOpenAnalyticsBtn" class="fc-nav-btn" type="button">📊 전체 정답률·기록 보기</button>
+          </div>
+        </div>
+
+        <div id="mockReviewWrap" class="wrong-note-card hidden">
+          <h3 style="font-size:1rem;font-weight:800;margin-bottom:8px;">📝 틀린 문항 · 미응답 해설 리뷰</h3>
+          <div id="mockReviewList" class="mock-review-list"></div>
+        </div>
+      </section>
+
+      <!-- [v2.11 신규] 누적 영역별 정답률 그래프 & 모의고사 기록 화면 -->
+      <section id="analyticsPanel" class="hidden">
+        <div class="wrong-note-card">
+          <div class="wrong-note-header">
+            <h3>📊 N5 영역별 누적 정답률</h3>
+            <button id="clearAnalyticsBtn" class="text-btn hidden" type="button">통계·기록 초기화</button>
+          </div>
+          <p class="wrong-note-sub">단원 퀴즈·어순·★ 배열·독해·청해·모의고사 정오답이 자동 누적됩니다. 막대를 누르면 해당 학습실로 이동합니다.</p>
+          <div id="analyticsWeakBanner" class="weak-banner hidden"></div>
+          <div id="analyticsDomainBars" class="acc-bars-list"></div>
+        </div>
+
+        <div class="wrong-note-card">
+          <h3 style="font-size:1rem;font-weight:800;margin-bottom:4px;">📈 최근 미니 모의고사 점수 추이</h3>
+          <p class="wrong-note-sub">최근 최대 10회의 100점 환산 점수 흐름입니다. 점선은 참고 합격권(약 45% ≈ 80/180)입니다.</p>
+          <div id="analyticsTrendChart"></div>
+        </div>
+
+        <div class="wrong-note-card">
+          <h3 style="font-size:1rem;font-weight:800;margin-bottom:8px;">🗂️ 응시 기록 (최근 20회)</h3>
+          <div id="analyticsHistoryList" class="mock-history-list"></div>
+        </div>
+      </section>
     </div>
 
     <!-- 5. 하단 고정 4개 탭 내비게이션 -->
@@ -649,9 +793,9 @@
         </div>
 
         <div class="about-row">
-          <span class="about-label">📚 현재 탑재 콘텐츠 (v2.10)</span>
+          <span class="about-label">📚 현재 탑재 콘텐츠 (v2.11 · N5 완성)</span>
           <p class="about-desc">
-            히라가나·가타카나(208자) · 입문 단어(100) · N5 어휘(500) · 한자(100) · 활용(45) · 문법(60) · 어순(15) · ★ 배열(30) · 실전 독해(18) · 기초 청해(57)
+            히라가나·가타카나(208자) · 입문 단어(100) · N5 어휘(500) · 한자(100) · 활용(45) · 문법(60) · 어순(15) · ★ 배열(30) · 독해(18) · 청해(57) · 타이머 미니 모의고사(3종) · 영역별 정답률 그래프
           </p>
         </div>
 
@@ -687,6 +831,7 @@
   <script src="n5_reading_data.js"></script>
   <script src="n5_listening_data.js"></script>
   <script src="app.js"></script>
+  <script src="mock_analytics.js"></script>
   <script src="about.js"></script>
   <script src="pwa.js"></script>
 </body>

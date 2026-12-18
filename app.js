@@ -1,6 +1,6 @@
 /**
  * ============================================================
- * KanaStep v2.10 핵심 동작 코드
+ * KanaStep v2.11 핵심 동작 코드 (N5 완성)
  * - [2단계 완성] 동사·형용사 활용 규칙표(5종) 및 변환 드릴(45종) 탭 신설
  * - [2단계 완성] JLPT N5 핵심 문법 30개 -> 60개 확충 (n5_grammar_pack2.js 자동 병합)
  * - [2단계 완성] 실전 별표(★) 문장 배열 30문항 탭 & 問題3 4지선다 퀴즈 추가
@@ -28,7 +28,8 @@ const DEFAULT_STUDY_STATS = {
   dailyGoal: 20,
   examDate: "2027-07-04",
   examLabel: "2027년 1회차 JLPT N5 (예상)",
-  showFurigana: true
+  showFurigana: true,
+  darkMode: false
 };
 
 // 어휘 테마 태그(영어 키) -> 화면용 한글 배지 이름 사전(객체)
@@ -79,10 +80,12 @@ let fcFilterMode = "all";
 
 // [4지선다 퀴즈 상태]
 let quizQuestionType = "forward";
+let currentQuizSubTab = "normal";   // 퀴즈 뷰 서브 탭 ("normal" | "mock" | "analytics")
 let quizState = { isPlaying: false, isWrongMode: false, questions: [], currentIndex: 0, correctCount: 0, answered: false, sessionMissed: [] };
 
 // 3. HTML 화면 요소 연결 (DOM: 화면의 버튼·영역을 자바스크립트에서 조종할 수 있게 연결)
 const versionBadge = document.getElementById("versionBadge");
+const themeToggleBtn = document.getElementById("themeToggleBtn");
 const studyHeaderControls = document.getElementById("studyHeaderControls");
 const speedControlBar = document.getElementById("speedControlBar");
 const toggleFuriganaBtn = document.getElementById("toggleFuriganaBtn");
@@ -374,6 +377,22 @@ function syncFuriganaButtonsUI() {
     fcToggleReadingBtn.classList.toggle("active-toggle", isOn);
     fcToggleReadingBtn.textContent = isOn ? "👁️ 읽기 ON" : "🙈 읽기 OFF";
   }
+}
+
+// 라이트/다크 모드 적용 및 토글
+function applyThemeUI() {
+  const isDark = Boolean(studyStats.darkMode);
+  document.body.classList.toggle("dark-mode", isDark);
+  if (themeToggleBtn) {
+    themeToggleBtn.textContent = isDark ? "☀️" : "🌙";
+    themeToggleBtn.title = isDark ? "라이트 모드로 전환" : "다크 모드로 전환";
+  }
+}
+
+function toggleThemeMode() {
+  studyStats.darkMode = !studyStats.darkMode;
+  saveStudyStats();
+  applyThemeUI();
 }
 
 function toggleFurigana() {
@@ -720,11 +739,12 @@ function speakJapanese(text) {
 function exportBackupData() {
   const backupPayload = {
     app: "KanaStep",
-    version: "2.10",
+    version: "2.11",
     exportedAt: new Date().toISOString(),
     progressMap: progressMap,
     wrongNotesMap: wrongNotesMap,
-    studyStats: studyStats
+    studyStats: studyStats,
+    analyticsData: typeof getAnalyticsExportPayload === "function" ? getAnalyticsExportPayload() : null
   };
 
   const jsonText = JSON.stringify(backupPayload, null, 2);
@@ -773,6 +793,10 @@ function importBackupFile(file) {
       localStorage.setItem(WRONG_STORAGE_KEY, JSON.stringify(wrongNotesMap));
       saveStudyStats();
 
+      if (parsed.analyticsData && typeof restoreAnalyticsPayload === "function") {
+        restoreAnalyticsPayload(parsed.analyticsData);
+      }
+      applyThemeUI();
       syncFuriganaButtonsUI();
       updateWrongBadgeUI();
       renderHomeDashboard();
@@ -909,6 +933,7 @@ function renderHomeDashboard() {
   }
 
   renderSectionProgressCards(sections.v2, homeV2Cards, homeV2TotalPct);
+  if (typeof renderHomeAnalyticsCard === "function") renderHomeAnalyticsCard();
   renderSectionProgressCards(sections.v1, homeV1Cards, homeV1TotalPct);
   ensureBackupCardExists();
 }
@@ -981,7 +1006,7 @@ function renderTopNavigation() {
   levelV2Btn.classList.toggle("active", currentLevel === "v2");
 
   if (currentLevel === "v1") {
-    versionBadge.textContent = "v2.10 · 입문";
+    versionBadge.textContent = "v2.11 · 입문";
     versionBadge.classList.add("v1-mode");
     scriptTabsContainer.className = "script-tabs";
     scriptTabsContainer.innerHTML = `
@@ -990,7 +1015,7 @@ function renderTopNavigation() {
       <button class="script-tab ${currentScript === "words" ? "active" : ""}" type="button" data-script="words">기초 단어 (100)</button>
     `;
   } else {
-    versionBadge.textContent = "v2.10 · JLPT N5";
+    versionBadge.textContent = "v2.11 · JLPT N5";
     versionBadge.classList.remove("v1-mode");
     const vocabCount = N5_CATALOG.n5_vocab.items.length;
     const kanjiCount = N5_CATALOG.n5_kanji ? N5_CATALOG.n5_kanji.items.length : 0;
@@ -1334,6 +1359,7 @@ function checkReadingAnswer(selectedOrigIdx) {
   readingState.showKo = true;
 
   const isCorrect = selectedOrigIdx === item.answerIndex;
+  if (typeof recordDomainStat === "function") recordDomainStat("reading", isCorrect);
   readingFeedback.classList.remove("hidden", "is-correct", "is-wrong");
 
   if (isCorrect) {
@@ -1472,6 +1498,7 @@ function checkListeningAnswer(selectedOrigIdx) {
   listenState.showScript = true;
 
   const isCorrect = selectedOrigIdx === item.answerIndex;
+  if (typeof recordDomainStat === "function") recordDomainStat("listening", isCorrect);
   listenFeedback.classList.remove("hidden", "is-correct", "is-wrong");
 
   if (isCorrect) {
@@ -2039,6 +2066,7 @@ function checkBuilderAnswer() {
   const userSentence = builderState.selectedIndices.map((idx) => builderState.shuffledChunks[idx]).join("");
   const correctSentence = puzzle.chunks.join("");
   const isCorrect = userSentence === correctSentence;
+  if (typeof recordDomainStat === "function") recordDomainStat("star", isCorrect);
   const readingLine = studyStats.showFurigana !== false ? `<br><span style="color:#2563eb;font-weight:700;">${puzzle.reading}</span>` : "";
 
   speakJapanese(puzzle.reading);
@@ -2182,6 +2210,7 @@ function checkStarAnswer() {
   starState.showKo = true;
   const userOrder = starState.slots.map((idx) => starState.shuffledChunks[idx]);
   const fullMatch = userOrder.join("") === puzzle.chunks.join("");
+  if (typeof recordDomainStat === "function") recordDomainStat("star", fullMatch);
   const starWord = puzzle.chunks[puzzle.starIndex];
   const fullSentence = `${puzzle.prefix}${puzzle.chunks.join("")}${puzzle.suffix}`;
   const readingHtml = studyStats.showFurigana !== false ? `<span style="color:#2563eb;font-weight:700;">${puzzle.reading}</span><br>` : "";
@@ -2446,7 +2475,8 @@ function renderQuizHome() {
 
   const items = getCurrentItemsList();
   const levelName = currentLevel === "v1" ? "v1 입문" : "v2 JLPT N5";
-  quizTargetDesc.innerHTML = `현재 범위: <strong>${levelName} · ${getCurrentScriptLabel()} (${items.length}개)</strong>`;
+  const qUnit = currentScript === "n5_kanji" || isKanaChartMode() ? "자" : currentScript === "n5_conj" ? "종" : currentScript === "n5_reading" ? "세트" : (currentScript === "n5_builder" || currentScript === "n5_star" || currentScript === "n5_listening") ? "문항" : "개";
+  quizTargetDesc.innerHTML = `현재 범위: <strong>${levelName} · ${getCurrentScriptLabel()} (${items.length}${qUnit})</strong>`;
 
   const wrongItems = Object.values(wrongNotesMap);
   const wrongCount = wrongItems.length;
@@ -2733,6 +2763,10 @@ function startQuiz(isWrongMode = false) {
   const questions = shuffleArray(targetItems).slice(0, 10).map((item) => buildQuizQuestionObject(item, allPool));
   quizState = { isPlaying: true, isWrongMode, questions, currentIndex: 0, correctCount: 0, answered: false, sessionMissed: [] };
 
+  document.getElementById("mockSetupPanel")?.classList.add("hidden");
+  document.getElementById("mockPlayPanel")?.classList.add("hidden");
+  document.getElementById("mockResultPanel")?.classList.add("hidden");
+  document.getElementById("analyticsPanel")?.classList.add("hidden");
   quizSetupPanel.classList.add("hidden");
   quizResultPanel.classList.add("hidden");
   quizPlayPanel.classList.remove("hidden");
@@ -2801,6 +2835,7 @@ function handleQuizAnswer(selectedOptIndex) {
 
   const q = quizState.questions[quizState.currentIndex];
   const isCorrect = q.options[selectedOptIndex].isCorrect;
+  if (typeof recordDomainStat === "function") recordDomainStat(getItemKind(q.item), isCorrect);
 
   quizOptionsGrid.querySelectorAll(".quiz-option-btn").forEach((btn, idx) => {
     btn.disabled = true;
@@ -2926,7 +2961,50 @@ function switchCategory(targetCategory) {
   switchMainView(currentView);
 }
 
+// 퀴즈 뷰 내부의 3개 서브 탭(단원 퀴즈 / 미니 모의고사 / 정답률·기록) 전환
+function setQuizSubTab(subTab) {
+  if (typeof isMockExamRunning === "function" && isMockExamRunning() && subTab !== "mock") {
+    if (!confirm("진행 중인 미니 모의고사를 중단하고 이동할까요?")) return;
+    abortMockExam();
+  }
+  currentQuizSubTab = subTab;
+  document.querySelectorAll(".quiz-sub-tab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.subtab === subTab);
+  });
+
+  const subTabsBar = document.getElementById("quizSubTabs");
+  if (subTabsBar) subTabsBar.classList.remove("hidden");
+  document.getElementById("mockSetupPanel")?.classList.add("hidden");
+  document.getElementById("mockPlayPanel")?.classList.add("hidden");
+  document.getElementById("mockResultPanel")?.classList.add("hidden");
+  document.getElementById("analyticsPanel")?.classList.add("hidden");
+  quizSetupPanel.classList.add("hidden");
+  quizPlayPanel.classList.add("hidden");
+  quizResultPanel.classList.add("hidden");
+
+  // 단원 퀴즈에서만 상단 레벨/범위/속도 바를 표시해 모의·분석 화면을 깔끔하게 유지
+  const showStudyBar = subTab === "normal" && currentView === "quiz";
+  studyHeaderControls.classList.toggle("hidden", !showStudyBar);
+  speedControlBar.classList.toggle("hidden", !showStudyBar);
+
+  if (subTab === "normal") {
+    renderTopNavigation();
+    updateProgressUI();
+    renderQuizHome();
+  } else if (subTab === "mock") {
+    if (typeof renderMockSetupPanel === "function") renderMockSetupPanel();
+    document.getElementById("mockSetupPanel")?.classList.remove("hidden");
+  } else if (subTab === "analytics") {
+    if (typeof renderAnalyticsPanel === "function") renderAnalyticsPanel();
+    document.getElementById("analyticsPanel")?.classList.remove("hidden");
+  }
+}
+
 function switchMainView(targetTab) {
+  if (typeof isMockExamRunning === "function" && isMockExamRunning() && targetTab !== "quiz") {
+    if (!confirm("진행 중인 미니 모의고사를 중단하고 다른 화면으로 이동할까요?")) return;
+    abortMockExam();
+  }
   stopListeningPlayback();
   currentView = targetTab;
   document.querySelectorAll(".nav-item").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === targetTab));
@@ -2944,7 +3022,7 @@ function switchMainView(targetTab) {
 
   if (isHome) {
     homeView.classList.remove("hidden");
-    versionBadge.textContent = "v2.10 · JLPT N5";
+    versionBadge.textContent = "v2.11 · JLPT N5";
     versionBadge.classList.remove("v1-mode");
     renderHomeDashboard();
   } else if (targetTab === "chart") {
@@ -2959,9 +3037,7 @@ function switchMainView(targetTab) {
     buildFlashcardDeck(false);
   } else if (targetTab === "quiz") {
     quizView.classList.remove("hidden");
-    renderTopNavigation();
-    updateProgressUI();
-    renderQuizHome();
+    setQuizSubTab(currentQuizSubTab || "normal");
   }
 }
 
@@ -3011,6 +3087,7 @@ homeStartReviewBtn.addEventListener("click", () => {
 });
 
 homeStartWrongBtn.addEventListener("click", () => {
+  currentQuizSubTab = "normal";
   switchMainView("quiz");
   startQuiz(true);
 });
@@ -3023,6 +3100,7 @@ startDueReviewBtn.addEventListener("click", () => {
   document.querySelectorAll(".fc-filter-btn").forEach((b) => b.classList.toggle("active", b.dataset.filter === "due"));
   switchMainView("flashcard");
 });
+if (themeToggleBtn) themeToggleBtn.addEventListener("click", toggleThemeMode);
 if (toggleFuriganaBtn) toggleFuriganaBtn.addEventListener("click", toggleFurigana);
 document.querySelectorAll(".speed-btn, .listen-speed-btn").forEach((btn) => {
   btn.addEventListener("click", () => setSpeechRate(btn.dataset.rate));
@@ -3194,7 +3272,10 @@ resetBtn.addEventListener("click", () => {
     localStorage.removeItem(STATS_STORAGE_KEY);
     progressMap = {};
     wrongNotesMap = {};
+    if (typeof abortMockExam === "function" && typeof isMockExamRunning === "function" && isMockExamRunning()) abortMockExam();
+    if (typeof resetAnalyticsData === "function") resetAnalyticsData();
     studyStats = { ...DEFAULT_STUDY_STATS };
+    applyThemeUI();
     syncFuriganaButtonsUI();
     updateWrongBadgeUI();
     switchMainView(currentView);
@@ -3215,6 +3296,11 @@ document.addEventListener("keydown", (event) => {
     const rates = [1.0, 0.7, 1.2];
     const nextRate = rates[(rates.indexOf(speechRate) + 1) % rates.length];
     setSpeechRate(nextRate);
+    return;
+  }
+
+  // 진행 중인 타이머 모의고사 단축키 우선 처리
+  if (currentView === "quiz" && typeof handleMockKeydown === "function" && handleMockKeydown(event, key)) {
     return;
   }
 
@@ -3282,7 +3368,11 @@ document.addEventListener("keydown", (event) => {
     else if (key === "r" && fcDeck[fcIndex]) {
       const card = fcDeck[fcIndex];
       if (!(card.starIndex !== undefined && !fcIsFlipped)) {
-        speakJapanese(getSpeakableText(card));
+        if (card.type === "hidden_listen" || card.type === "quick_reply" || card.type === "dialogue") {
+          playListeningSequence(card);
+        } else {
+          speakJapanese(getSpeakableText(card));
+        }
       }
     }
     else if (event.key === "ArrowLeft") fcPrevBtn.click();
@@ -3301,8 +3391,12 @@ document.addEventListener("keydown", (event) => {
 });
 
 /**
- * [앱 시작] 홈 대시보드 첫 화면 실행
+ * [앱 시작] 테마·모의고사 모듈 연결 후 홈 대시보드 첫 화면 실행
  */
-syncFuriganaButtonsUI();
-updateWrongBadgeUI();
-switchMainView("home");
+document.addEventListener("DOMContentLoaded", () => {
+  applyThemeUI();
+  syncFuriganaButtonsUI();
+  updateWrongBadgeUI();
+  if (typeof initMockAnalyticsUI === "function") initMockAnalyticsUI();
+  switchMainView("home");
+});

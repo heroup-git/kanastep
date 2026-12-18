@@ -1,15 +1,15 @@
 /**
  * ============================================================
- * KanaStep 서비스 워커 (Service Worker) v2.10
- * - 3단계 확장팩(n5_reading_data.js, n5_listening_data.js) 오프라인 등록
- * - CACHE_NAME을 v2-10으로 올려 기기가 최신 버전을 즉시 받아오도록 처리
+ * KanaStep 서비스 워커 (Service Worker) v2.11
+ * - 4단계 모의고사·정답률 모듈(mock_analytics.js) 오프라인 등록
+ * - CACHE_NAME을 v2-11로 올려 기기가 최신 버전을 즉시 받아오도록 처리
  * ============================================================
  */
 
 // 보관함(캐시) 이름 — 버전 글자를 바꾸면 기기가 옛날 파일을 비우고 새 파일을 받아옴
-const CACHE_NAME = "kanastep-cache-v2-10";
+const CACHE_NAME = "kanastep-cache-v2-11";
 
-// 오프라인 실행을 위해 미리 기기에 저장해 둘 필수 파일 전체 목록 (총 20개)
+// 오프라인 실행을 위해 미리 기기에 저장해 둘 필수 파일 전체 목록 (총 21개)
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -27,6 +27,7 @@ const CORE_FILES = [
   "./n5_reading_data.js",
   "./n5_listening_data.js",
   "./app.js",
+  "./mock_analytics.js",
   "./about.js",
   "./pwa.js",
   "./manifest.json",

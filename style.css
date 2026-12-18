@@ -913,3 +913,497 @@ kbd {
 .script-speaker-tag.role-A { background: #e0e7ff; color: #3730a3; }
 .script-line-read { display: block; font-size: 0.73rem; font-weight: 700; color: #2563eb; margin-left: 4px; }
 .script-line-ko { display: block; font-size: 0.76rem; color: #64748b; margin-left: 4px; }
+
+/* ============================================================ */
+/* [v2.11 신규] 퀴즈 서브 탭 · 타이머 미니 모의고사 · 정답률 차트 */
+/* ============================================================ */
+.quiz-sub-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  background: #e2e8f0;
+  padding: 4px;
+  border-radius: 13px;
+  margin-bottom: 14px;
+}
+.quiz-sub-tab {
+  border: none;
+  background: transparent;
+  padding: 9px 6px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #475569;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+.quiz-sub-tab.active {
+  background: #ffffff;
+  color: #1d4ed8;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+}
+
+/* 홈 대시보드 정답률 요약 카드 */
+.home-analytics-card {
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+}
+.home-mock-sub { font-size: 0.78rem; color: #64748b; margin-bottom: 10px; }
+.home-analytics-actions { display: grid; grid-template-columns: 1.2fr 1fr; gap: 8px; margin-top: 12px; }
+@media (max-width: 460px) {
+  .home-analytics-actions { grid-template-columns: 1fr; }
+}
+
+.weak-callout {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: #fffbeb;
+  border: 1.5px solid #fcd34d;
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  font-size: 0.78rem;
+  color: #92400e;
+}
+.weak-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #fffbeb;
+  border: 1.5px solid #fcd34d;
+  border-radius: 12px;
+  padding: 11px 13px;
+  margin-bottom: 12px;
+}
+.weak-title { font-size: 0.88rem; font-weight: 800; color: #92400e; }
+.weak-desc { font-size: 0.76rem; color: #78350f; margin-top: 2px; }
+
+/* 영역별 정답률 가로 막대 그래프 */
+.acc-bars-list { display: flex; flex-direction: column; gap: 7px; }
+.acc-bar-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 84px 1fr 86px;
+  align-items: center;
+  gap: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 7px 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.acc-bar-row.is-compact { padding: 5px 8px; }
+.acc-bar-row.is-static { cursor: default; }
+.acc-bar-row:not(.is-static):hover { border-color: #2563eb; background: #eff6ff; }
+.acc-bar-name { font-size: 0.76rem; font-weight: 800; color: #1e293b; white-space: nowrap; }
+.acc-bar-track {
+  display: block;
+  width: 100%;
+  height: 10px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.acc-bar-fill { display: block; height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+.acc-bar-fill.tier-none { background: #cbd5e1; }
+.acc-bar-fill.tier-high { background: #10b981; }
+.acc-bar-fill.tier-mid  { background: #2563eb; }
+.acc-bar-fill.tier-low  { background: #f59e0b; }
+.acc-bar-fill.tier-weak { background: #ef4444; }
+.acc-bar-val { font-size: 0.72rem; font-weight: 800; text-align: right; white-space: nowrap; color: #64748b; }
+.acc-bar-val.tier-high { color: #047857; }
+.acc-bar-val.tier-mid  { color: #1d4ed8; }
+.acc-bar-val.tier-low  { color: #b45309; }
+.acc-bar-val.tier-weak { color: #b91c1c; }
+
+/* 인라인 SVG 점수 추이 꺾은선 그래프 */
+.svg-chart-wrap { width: 100%; overflow-x: auto; padding-top: 4px; }
+.mock-trend-svg { width: 100%; max-width: 560px; height: auto; display: block; margin: 0 auto; }
+.svg-grid-line { stroke: #e2e8f0; stroke-width: 1; }
+.svg-pass-line { stroke: #10b981; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.svg-pass-label { fill: #059669; font-size: 9px; font-weight: 700; }
+.svg-trend-line { stroke: #2563eb; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.svg-dot.is-pass { fill: #10b981; stroke: #ffffff; stroke-width: 2; }
+.svg-dot.is-fail { fill: #ef4444; stroke: #ffffff; stroke-width: 2; }
+.svg-point-label { fill: #0f172a; font-size: 10px; font-weight: 800; }
+.svg-axis-label { fill: #64748b; font-size: 9px; font-weight: 600; }
+
+/* 모의고사 설정 프리셋 카드 */
+.mock-preset-grid { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.mock-preset-card {
+  width: 100%;
+  text-align: left;
+  background: #f8fafc;
+  border: 2px solid #e2e8f0;
+  border-radius: 13px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.mock-preset-card:hover { border-color: #93c5fd; }
+.mock-preset-card.active {
+  background: #eff6ff;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+.mock-preset-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.mock-preset-badge { font-size: 0.72rem; font-weight: 800; background: #dbeafe; color: #1d4ed8; padding: 2px 8px; border-radius: 999px; }
+.mock-preset-time { font-size: 0.74rem; font-weight: 800; color: #475569; }
+.mock-preset-title { font-size: 0.96rem; font-weight: 900; color: #0f172a; }
+.mock-preset-desc { font-size: 0.78rem; color: #475569; margin-top: 2px; }
+.mock-preset-meta { font-size: 0.72rem; font-weight: 700; color: #2563eb; margin-top: 5px; }
+.mock-setup-last-info { font-size: 0.76rem; color: #64748b; text-align: center; }
+
+.mock-guide-list { padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 0.82rem; color: #334155; }
+
+/* 모의고사 응시 중 상단 고정 타이머 바 */
+.mock-sticky-bar {
+  position: sticky;
+  top: 8px;
+  z-index: 45;
+  background: #ffffff;
+  border: 2px solid #bfdbfe;
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.1);
+}
+.mock-top-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+.mock-top-btns { display: flex; align-items: center; gap: 8px; }
+.mock-timer-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1rem;
+  font-weight: 900;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: #0f172a;
+  color: #fde047;
+  letter-spacing: 0.04em;
+}
+.mock-timer-pill.is-warn { background: #b45309; color: #ffffff; }
+.mock-timer-pill.is-urgent { background: #dc2626; color: #ffffff; animation: mockPulse 0.9s infinite alternate; }
+@keyframes mockPulse { from { opacity: 1; } to { opacity: 0.6; } }
+
+.mock-progress-row { display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; margin-bottom: 5px; }
+.mock-answered-meta { font-weight: 700; color: #64748b; }
+
+.mock-stage-body { position: relative; }
+.mock-q-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; text-align: left; }
+.mock-flag-btn {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mock-flag-btn.is-flagged { background: #fef3c7; border-color: #f59e0b; color: #b45309; }
+.mock-audio-bar { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 8px; }
+.quiz-option-btn.mock-selected {
+  background: #dbeafe !important;
+  border-color: #2563eb !important;
+  color: #1e3a8a !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+.mock-nav-bar { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 8px; margin-bottom: 12px; }
+@media (max-width: 480px) {
+  .mock-nav-bar { grid-template-columns: 1fr 1fr; }
+  #mockSubmitBtn { grid-column: 1 / -1; order: 3; }
+}
+
+/* 문항 번호표 점프 그리드 */
+.mock-jump-card {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.mock-jump-title { font-size: 0.74rem; font-weight: 700; color: #64748b; margin-bottom: 8px; }
+.mock-jump-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 6px; }
+.mock-jump-btn {
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+  border-radius: 8px;
+  padding: 7px 2px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.mock-jump-btn.is-answered { background: #dbeafe; border-color: #60a5fa; color: #1e40af; }
+.mock-jump-btn.is-flagged { background: #fef3c7; border-color: #f59e0b; color: #b45309; }
+.mock-jump-btn.is-current { outline: 2.5px solid #0f172a; outline-offset: 1px; font-weight: 900; }
+
+/* 일시 정지 오버레이 */
+.mock-pause-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.86);
+  backdrop-filter: blur(6px);
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 30;
+}
+.mock-pause-card {
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 24px 20px;
+  max-width: 320px;
+  width: 100%;
+  text-align: center;
+}
+.mock-pause-card h3 { font-size: 1.15rem; font-weight: 900; color: #0f172a; }
+.mock-pause-card p { font-size: 0.84rem; color: #475569; margin: 8px 0 16px 0; }
+
+/* 모의고사 결과·환산 지표·리뷰·기록 */
+.mock-verdict-row { display: flex; justify-content: center; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.mock-pass-badge { display: inline-block; font-size: 0.74rem; font-weight: 800; padding: 2px 9px; border-radius: 999px; }
+.mock-pass-badge.is-pass { background: #d1fae5; color: #047857; }
+.mock-pass-badge.is-fail { background: #fee2e2; color: #b91c1c; }
+.mock-metrics-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
+@media (min-width: 768px) { .mock-metrics-grid { grid-template-columns: repeat(4, 1fr); } }
+.mock-metric-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; }
+.mm-label { font-size: 0.7rem; font-weight: 700; color: #64748b; }
+.mm-val { font-size: 1.05rem; font-weight: 900; color: #0f172a; }
+.mm-sub { font-size: 0.66rem; color: #94a3b8; }
+.mock-result-chart-box { text-align: left; margin-top: 8px; }
+.mock-result-chart-box h4 { font-size: 0.86rem; font-weight: 800; color: #334155; margin-bottom: 8px; }
+
+.mock-review-list { display: flex; flex-direction: column; gap: 10px; }
+.mock-review-item { background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 12px; }
+.mock-review-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.mock-review-q { font-size: 0.9rem; font-weight: 800; color: #0f172a; margin-bottom: 4px; word-break: keep-all; }
+.mock-review-ans { font-size: 0.8rem; font-weight: 700; color: #334155; margin-bottom: 5px; }
+.ans-bad { color: #b91c1c; text-decoration: line-through; }
+.ans-ok { color: #047857; }
+.mock-review-tip { font-size: 0.78rem; color: #475569; background: #ffffff; padding: 7px 10px; border-radius: 8px; border: 1px solid #e2e8f0; line-height: 1.48; }
+
+.mock-history-list { display: flex; flex-direction: column; gap: 8px; }
+.mock-history-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.mock-hist-title { font-size: 0.86rem; font-weight: 800; color: #0f172a; }
+.mock-hist-meta { font-size: 0.72rem; color: #64748b; margin-top: 2px; }
+.mock-hist-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.mock-hist-score { font-size: 1.05rem; font-weight: 900; color: #1d4ed8; }
+.mock-hist-sub { font-size: 0.74rem; color: #64748b; font-weight: 700; }
+
+/* PC 와이드 화면(1024px+) 모의고사·분석 레이아웃 */
+@media (min-width: 1024px) {
+  #homeView #homeAnalyticsSlot { grid-column: 1 / -1; }
+  #mockSetupPanel { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; align-items: start; }
+  #mockPlayPanel, #mockResultPanel, #analyticsPanel { max-width: 820px; margin: 0 auto; }
+}
+
+/* ============================================================ */
+/* [v2.11 신규] 다크 모드 테마 (body.dark-mode)                 */
+/* ============================================================ */
+body.dark-mode { background-color: #0b1120; color: #e2e8f0; }
+body.dark-mode .app-header,
+body.dark-mode .control-bar,
+body.dark-mode .stat-card,
+body.dark-mode .cta-card,
+body.dark-mode .home-prog-card,
+body.dark-mode .home-analytics-card,
+body.dark-mode .detail-card,
+body.dark-mode .kana-cell,
+body.dark-mode .kanji-cell,
+body.dark-mode .word-row-card,
+body.dark-mode .conj-rule-card,
+body.dark-mode .flashcard-face,
+body.dark-mode .fc-eval-box,
+body.dark-mode .fc-empty-box,
+body.dark-mode .quiz-setup-card,
+body.dark-mode .wrong-note-card,
+body.dark-mode .quiz-result-card,
+body.dark-mode .quiz-question-box,
+body.dark-mode .quiz-option-btn,
+body.dark-mode .modal-card,
+body.dark-mode .bottom-nav,
+body.dark-mode .mock-sticky-bar,
+body.dark-mode .mock-jump-card,
+body.dark-mode .mock-pause-card {
+  background-color: #151f32;
+  border-color: #293548;
+  color: #e2e8f0;
+}
+body.dark-mode .brand-name,
+body.dark-mode .stat-value,
+body.dark-mode .cta-info h3,
+body.dark-mode .home-prog-name,
+body.dark-mode .home-section-header h3,
+body.dark-mode .detail-reading,
+body.dark-mode .word-main-text,
+body.dark-mode .kanji-meaning-text,
+body.dark-mode .word-row-jp,
+body.dark-mode .conj-rule-title,
+body.dark-mode .cf-text,
+body.dark-mode .builder-ko-text,
+body.dark-mode .reading-title,
+body.dark-mode .reading-line-jp,
+body.dark-mode .reading-question-text,
+body.dark-mode .listen-question-text,
+body.dark-mode .fc-front-char,
+body.dark-mode .fc-back-reading,
+body.dark-mode .quiz-section-title,
+body.dark-mode .quiz-question-main,
+body.dark-mode .result-score,
+body.dark-mode .wrong-note-header h3,
+body.dark-mode .modal-brand-title,
+body.dark-mode .about-value,
+body.dark-mode .mock-preset-title,
+body.dark-mode .mock-review-q,
+body.dark-mode .mock-hist-title,
+body.dark-mode .mm-val,
+body.dark-mode .mock-pause-card h3,
+body.dark-mode .acc-bar-name,
+body.dark-mode .star-sentence-frame,
+body.dark-mode .quiz-star-frame {
+  color: #f1f5f9;
+}
+body.dark-mode .stat-label,
+body.dark-mode .stat-sub,
+body.dark-mode .cta-info p,
+body.dark-mode .home-prog-meta,
+body.dark-mode .home-mock-sub,
+body.dark-mode .progress-info,
+body.dark-mode .control-label,
+body.dark-mode .word-row-sub,
+body.dark-mode .word-pron-text,
+body.dark-mode .word-example-ko,
+body.dark-mode .conj-rule-summary,
+body.dark-mode .quiz-target-desc,
+body.dark-mode .wrong-note-sub,
+body.dark-mode .fc-counter,
+body.dark-mode .mock-preset-desc,
+body.dark-mode .mock-guide-list,
+body.dark-mode .mock-review-tip,
+body.dark-mode .mock-hist-meta,
+body.dark-mode .about-desc,
+body.dark-mode .listen-status-text,
+body.dark-mode .script-line-ko,
+body.dark-mode .kanji-cell-mean,
+body.dark-mode .kana-romaji {
+  color: #94a3b8;
+}
+body.dark-mode .bottom-nav::before { color: #f1f5f9; border-bottom-color: #293548; }
+body.dark-mode .script-tabs,
+body.dark-mode .quiz-type-group,
+body.dark-mode .quiz-sub-tabs,
+body.dark-mode .progress-track,
+body.dark-mode .quiz-progress-track,
+body.dark-mode .acc-bar-track {
+  background-color: #0f172a;
+}
+body.dark-mode .script-tab.active,
+body.dark-mode .quiz-type-btn.active,
+body.dark-mode .quiz-sub-tab.active {
+  background-color: #2563eb;
+  color: #ffffff;
+}
+body.dark-mode .category-tab,
+body.dark-mode .level-btn,
+body.dark-mode .speed-btn,
+body.dark-mode .listen-speed-btn,
+body.dark-mode .fc-nav-btn,
+body.dark-mode .fc-filter-btn,
+body.dark-mode .fc-shuffle-btn,
+body.dark-mode .icon-info-btn,
+body.dark-mode .word-chip-btn,
+body.dark-mode .star-hint-btn,
+body.dark-mode .star-slot-btn,
+body.dark-mode .score-btn,
+body.dark-mode .mock-flag-btn,
+body.dark-mode .mock-jump-btn,
+body.dark-mode .wrong-mini-btn {
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+body.dark-mode .word-example-box,
+body.dark-mode .detail-tip,
+body.dark-mode .builder-prompt-box,
+body.dark-mode .star-prompt-box,
+body.dark-mode .reading-passage-card,
+body.dark-mode .listen-player-card,
+body.dark-mode .reading-body,
+body.dark-mode .listen-script-box,
+body.dark-mode .conj-form-chip,
+body.dark-mode .kanji-reading-item,
+body.dark-mode .kanji-ex-chip,
+body.dark-mode .acc-bar-row,
+body.dark-mode .mock-preset-card,
+body.dark-mode .mock-metric-box,
+body.dark-mode .mock-review-item,
+body.dark-mode .mock-review-tip,
+body.dark-mode .mock-history-row,
+body.dark-mode .about-desc,
+body.dark-mode .wrong-empty-msg,
+body.dark-mode .flashcard-back,
+body.dark-mode .fc-back-tip,
+body.dark-mode .reading-opt-btn,
+body.dark-mode .info-notice-table td,
+body.dark-mode .conj-rule-table td {
+  background-color: #0f172a;
+  border-color: #293548;
+  color: #e2e8f0;
+}
+body.dark-mode .info-notice-table th,
+body.dark-mode .conj-rule-table th {
+  background-color: #1e3a5f;
+  color: #bfdbfe;
+  border-color: #334155;
+}
+body.dark-mode .word-example-jp,
+body.dark-mode .reading-opt-btn,
+body.dark-mode .kana-char,
+body.dark-mode .kanji-cell-char,
+body.dark-mode .word-row-right,
+body.dark-mode .kr-val,
+body.dark-mode .kanji-ex-word,
+body.dark-mode .svg-point-label {
+  color: #f1f5f9;
+  fill: #f1f5f9;
+}
+body.dark-mode .svg-grid-line { stroke: #334155; }
+body.dark-mode .svg-axis-label { fill: #94a3b8; }
+body.dark-mode .kana-cell.status-1,
+body.dark-mode .kanji-cell.status-1,
+body.dark-mode .word-row-card.status-1,
+body.dark-mode .wrong-item-card {
+  background-color: #3b2f13;
+  border-color: #d97706;
+}
+body.dark-mode .kana-cell.status-2,
+body.dark-mode .kanji-cell.status-2,
+body.dark-mode .word-row-card.status-2 {
+  background-color: #0d2e24;
+  border-color: #10b981;
+}
+body.dark-mode .wrong-item-char,
+body.dark-mode .wrong-item-reading { color: #fef3c7; }
+body.dark-mode .quiz-feedback-tip { background-color: #0f172a; color: #e2e8f0; border-color: #334155; }
+body.dark-mode kbd { background-color: #334155; color: #e2e8f0; border-color: #475569; }
