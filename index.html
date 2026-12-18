@@ -4,17 +4,16 @@
   <meta charset="UTF-8">
   <!-- 모바일·태블릿 화면 크기에 맞게 비율을 자동 조정 -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- 브라우저 상단 탭에 표시되는 영문 앱 제목 -->
-  <title>KanaStep - 홈 대시보드 & JLPT N5</title>
+  <!-- 브라우저 상단 탭 제목 -->
+  <title>KanaStep v2.8 - JLPT N5 어휘 500 & 한자 100</title>
 
-  <!-- [PWA 설정] 앱 명함(manifest.json), 테마 색상, 아이콘 연결 -->
+  <!-- [PWA 설정] 앱 명함(manifest.json), 상단 바 색상, 벡터 아이콘 연결 -->
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#1d4ed8">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <!-- 아이폰 홈 화면 아이콘 아래에 표시되는 앱 이름 -->
   <meta name="apple-mobile-web-app-title" content="KanaStep">
 
   <!-- 디자인 스타일시트 연결 -->
@@ -27,20 +26,20 @@
     <!-- 1. 상단 공통 타이틀 바 -->
     <header class="app-header">
       <div class="title-row">
-        <!-- [변경] 벡터 아이콘(icon.svg) + 영문 KanaStep + 버전 배지 조합 -->
+        <!-- 벡터 아이콘 + 영문 KanaStep + 통일된 버전 배지 -->
         <h1 class="brand-title">
           <img src="./icon.svg" alt="KanaStep 로고" class="brand-icon">
           <span class="brand-name">KanaStep</span>
-          <span id="versionBadge" class="badge">v2.6 · JLPT N5</span>
+          <span id="versionBadge" class="badge">v2.8 · JLPT N5</span>
         </h1>
-        <!-- 정보(ℹ️) 버튼과 초기화 버튼을 오른쪽에 나란히 배치 -->
+        <!-- 정보(ℹ️) 버튼과 초기화 버튼 -->
         <div class="header-actions">
           <button id="infoBtn" class="icon-info-btn" type="button" title="앱 및 만든 사람 정보" aria-label="앱 정보 보기">ℹ️</button>
           <button id="resetBtn" class="text-btn" type="button" title="모든 학습 기록 초기화">초기화</button>
         </div>
       </div>
 
-      <!-- 학습실·플래시카드·퀴즈 화면에서만 보이는 레벨/탭/진도율 컨트롤 묶음 -->
+      <!-- 학습실·플래시카드·퀴즈 화면에서만 보이는 레벨/탭/진도율 묶음 -->
       <div id="studyHeaderControls" class="hidden">
         <!-- 최상위 레벨 선택 스위처 (v1 입문 <-> v2 기초 JLPT N5) -->
         <div class="level-switcher" role="tablist">
@@ -48,21 +47,23 @@
           <button id="levelV2Btn" class="level-btn active" data-level="v2">🎯 v2 기초 (JLPT N5 대비)</button>
         </div>
 
-        <!-- 간격 반복(SRS) 복습 알림 배너 -->
+        <!-- 간격 반복(SRS) 복습 시기가 된 항목 알림 배너 -->
         <div id="dueReviewBanner" class="due-banner hidden">
           <span id="dueReviewCountText">⏰ 복습 시기가 된 항목이 0개 있습니다.</span>
-          <button id="startDueReviewBtn" class="due-action-btn">지금 복습하기</button>
+          <button id="startDueReviewBtn" class="due-action-btn" type="button">지금 복습하기</button>
         </div>
 
-        <!-- 1차 탭 & 2차 탭 (자바스크립트가 동적으로 채움) -->
+        <!-- 1차 탭 (v1: 3개 / v2: 어휘·한자·문법·어순 4개) -->
         <div id="scriptTabsContainer" class="script-tabs" role="tablist"></div>
+
+        <!-- 2차 세부 분류 탭 (자바스크립트가 동적으로 생성) -->
         <div id="categoryTabs" class="category-tabs" role="tablist"></div>
 
         <!-- 현재 분류 진도율 막대 -->
         <div class="progress-box">
           <div class="progress-info">
-            <span id="progressLabel">N5 핵심 문법 마스터 진도</span>
-            <strong id="progressText">0 / 30개 (0%)</strong>
+            <span id="progressLabel">N5 어휘·표현 마스터 진도</span>
+            <strong id="progressText">0 / 500개 (0%)</strong>
           </div>
           <div class="progress-track">
             <div id="progressFill" class="progress-fill" style="width: 0%;"></div>
@@ -71,13 +72,19 @@
       </div>
     </header>
 
-    <!-- 2. 발음 속도 조절 컨트롤 바 (홈 대시보드에서는 숨김) -->
+    <!-- 2. 발음 속도 + [신규] 후리가나(읽기) ON/OFF 컨트롤 바 -->
     <section id="speedControlBar" class="control-bar hidden">
-      <span class="control-label">발음 속도 <kbd>S</kbd></span>
-      <div class="speed-group">
-        <button id="speedNormal" class="speed-btn active" data-rate="1.0">1.0x 보통</button>
-        <button id="speedSlow" class="speed-btn" data-rate="0.7">0.7x 천천히</button>
+      <div class="control-left-group">
+        <span class="control-label">속도 <kbd>S</kbd></span>
+        <div class="speed-group">
+          <button id="speedNormal" class="speed-btn active" type="button" data-rate="1.0">1.0x</button>
+          <button id="speedSlow" class="speed-btn" type="button" data-rate="0.7">0.7x</button>
+        </div>
       </div>
+      <!-- 후리가나(한자 읽기 힌트) 전역 ON/OFF 토글 버튼 -->
+      <button id="toggleFuriganaBtn" class="furigana-btn active" type="button" title="단어·예문·한자 예시의 읽기(히라가나) 표시 켜기/끄기">
+        あ 읽기 ON <kbd>F</kbd>
+      </button>
     </section>
 
     <!-- ============================================================ -->
@@ -96,12 +103,11 @@
         </div>
 
         <div class="dday-controls">
-          <button class="dday-preset-btn active" data-date="2027-07-04" data-label="2027년 1회차 JLPT N5 (예상)">7월 N5 (예상)</button>
-          <button class="dday-preset-btn" data-date="2027-12-05" data-label="2027년 2회차 JLPT N4 (예상)">12월 N4 (예상)</button>
+          <button class="dday-preset-btn active" type="button" data-date="2027-07-04" data-label="2027년 1회차 JLPT N5 (예상)">7월 N5 (예상)</button>
+          <button class="dday-preset-btn" type="button" data-date="2027-12-05" data-label="2027년 2회차 JLPT N4 (예상)">12월 N4 (예상)</button>
           <input type="date" id="examDateInput" class="dday-date-input" value="2027-07-04" aria-label="목표 시험일 직접 선택">
         </div>
 
-        <!-- 남색 D-Day 카드 우측 하단 제작자 서명 디자인 포인트 -->
         <div class="dday-credit">Built by 안모업</div>
       </section>
 
@@ -116,7 +122,7 @@
         <div class="stat-card">
           <div class="stat-label-row">
             <span class="stat-label">🎯 오늘의 목표</span>
-            <button id="changeGoalBtn" class="goal-edit-btn" title="일일 목표 변경">목표 변경</button>
+            <button id="changeGoalBtn" class="goal-edit-btn" type="button" title="일일 목표 변경">목표 변경</button>
           </div>
           <div class="stat-value"><span id="homeTodayCount">0</span> / <span id="homeDailyGoal">20</span>회</div>
           <div class="progress-track" style="margin-top: 6px; height: 8px;">
@@ -132,8 +138,8 @@
           <p id="homeCtaSub">SRS 복습 도래 항목과 오답 노트를 한 번에 점검합니다.</p>
         </div>
         <div class="cta-actions">
-          <button id="homeStartReviewBtn" class="quiz-primary-btn">🚀 오늘의 복습 시작하기</button>
-          <button id="homeStartWrongBtn" class="quiz-wrong-btn" disabled>📕 오답 노트 집중 복습 (0개)</button>
+          <button id="homeStartReviewBtn" class="quiz-primary-btn" type="button">🚀 오늘의 복습 시작하기</button>
+          <button id="homeStartWrongBtn" class="quiz-wrong-btn" type="button" disabled>📕 오답 노트 집중 복습 (0개)</button>
         </div>
       </section>
 
@@ -157,7 +163,7 @@
     </div>
 
     <!-- ============================================================ -->
-    <!-- [화면 1] 학습실 (문자 차트 / 단어·문법장 / N5 어순 조립 무대) -->
+    <!-- [화면 1] 학습실 (문자 차트 / 단어·문법장 / 한자 도감 / 어순) -->
     <!-- ============================================================ -->
     <div id="chartView" class="hidden">
       <!-- [1-A] v1 문자 모드(히라가나·가타카나) 상세 카드 -->
@@ -167,51 +173,97 @@
           <div class="detail-info">
             <div class="detail-reading" id="detailReading">a (아)</div>
             <p class="detail-tip" id="detailTip">글자를 클릭하면 발음과 암기 팁이 표시됩니다.</p>
-            <button id="replayBtn" class="replay-btn">🔊 발음 다시 듣기 <kbd>Space</kbd></button>
+            <button id="replayBtn" class="replay-btn" type="button">🔊 발음 다시 듣기 <kbd>Space</kbd></button>
           </div>
         </div>
         <div class="score-buttons">
-          <button class="score-btn score-0" data-score="0"><kbd>1</kbd> 다시 보기</button>
-          <button class="score-btn score-1" data-score="1"><kbd>2</kbd> 조금 헷갈림</button>
-          <button class="score-btn score-2" data-score="2"><kbd>3</kbd> 완벽히 외움</button>
+          <button class="score-btn score-0" type="button" data-score="0"><kbd>1</kbd> 다시 보기</button>
+          <button class="score-btn score-1" type="button" data-score="1"><kbd>2</kbd> 조금 헷갈림</button>
+          <button class="score-btn score-2" type="button" data-score="2"><kbd>3</kbd> 완벽히 외움</button>
         </div>
       </section>
 
       <!-- [1-B] v1 기초단어 & v2 N5 문법·어휘 상세 카드 -->
-      <section class="detail-card" id="wordDetailCard">
+      <section class="detail-card hidden" id="wordDetailCard">
         <div class="word-detail-top">
           <div>
             <div class="word-meta-row">
-              <span id="wordDetailTag" class="pos-badge">JLPT N5 문법</span>
+              <span id="wordDetailTag" class="pos-badge">N5 명사</span>
+              <span id="wordThemeBadge" class="theme-badge hidden">숫자·조수사</span>
               <span id="wordSrsBadge" class="srs-pill">미학습</span>
             </div>
-            <div id="wordDetailReading" class="word-reading-hint">핵심 문형 패턴</div>
-            <div id="wordDetailMain" class="word-main-text">〜は 〜です</div>
-            <div id="wordDetailPron" class="word-pron-text"></div>
+            <!-- 후리가나(읽기) 토글에 따라 보이기/숨기기 전환 -->
+            <div id="wordDetailReading" class="word-reading-hint">じかん</div>
+            <div id="wordDetailMain" class="word-main-text">時間</div>
+            <div id="wordDetailPron" class="word-pron-text">jikan (지캉)</div>
           </div>
-          <div class="word-meaning-badge" id="wordDetailMeaning">~은/는 ~입니다</div>
+          <div class="word-meaning-badge" id="wordDetailMeaning">시간</div>
         </div>
 
         <div id="grammarTipBox" class="grammar-tip-box hidden"></div>
 
+        <!-- 예문 박스 (후리가나 ON일 때 히라가나 읽기 줄이 함께 표시됨) -->
         <div class="word-example-box">
-          <div class="word-example-jp" id="wordExampleJp">私は会社員です。</div>
-          <div class="word-example-ko" id="wordExampleKo">저는 회사원입니다.</div>
+          <div class="word-example-reading" id="wordExampleReading">じかんが ありません。</div>
+          <div class="word-example-jp" id="wordExampleJp">時間がありません。</div>
+          <div class="word-example-ko" id="wordExampleKo">시간이 없습니다.</div>
         </div>
 
         <div class="word-audio-actions">
-          <button id="wordSpeakBtn" class="replay-btn">🔊 핵심 발음 <kbd>Space</kbd></button>
-          <button id="wordExampleSpeakBtn" class="fc-speak-btn">🗣️ 예문 듣기 <kbd>R</kbd></button>
+          <button id="wordSpeakBtn" class="replay-btn" type="button">🔊 핵심 발음 <kbd>Space</kbd></button>
+          <button id="wordExampleSpeakBtn" class="fc-speak-btn" type="button">🗣️ 예문 듣기 <kbd>R</kbd></button>
         </div>
 
         <div class="score-buttons">
-          <button class="score-btn score-0" data-score="0"><kbd>1</kbd> 다시 보기</button>
-          <button class="score-btn score-1" data-score="1"><kbd>2</kbd> 조금 헷갈림</button>
-          <button class="score-btn score-2" data-score="2"><kbd>3</kbd> 완벽히 외움</button>
+          <button class="score-btn score-0" type="button" data-score="0"><kbd>1</kbd> 다시 보기</button>
+          <button class="score-btn score-1" type="button" data-score="1"><kbd>2</kbd> 조금 헷갈림</button>
+          <button class="score-btn score-2" type="button" data-score="2"><kbd>3</kbd> 완벽히 외움</button>
         </div>
       </section>
 
-      <!-- [1-C] JLPT N5 문장 어순 조립 훈련 무대 -->
+      <!-- [1-C] [신규] JLPT N5 기초 한자 100자 전용 상세 카드 -->
+      <section class="detail-card hidden" id="kanjiDetailCard">
+        <div class="kanji-detail-top">
+          <div class="kanji-glyph-box" id="kanjiDetailChar">日</div>
+          <div class="kanji-info-col">
+            <div class="word-meta-row">
+              <span id="kanjiStrokeBadge" class="pos-badge">4획</span>
+              <span id="kanjiSrsBadge" class="srs-pill">미학습</span>
+            </div>
+            <div class="kanji-meaning-text" id="kanjiDetailMeaning">날 일 / 해</div>
+            <div class="kanji-readings-grid">
+              <div class="kanji-reading-item">
+                <span class="kr-label">음독 (音)</span>
+                <span class="kr-val" id="kanjiOnyomi">ニチ・ジツ</span>
+              </div>
+              <div class="kanji-reading-item">
+                <span class="kr-label">훈독 (訓)</span>
+                <span class="kr-val" id="kanjiKunyomi">ひ・び・か</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grammar-tip-box" id="kanjiDetailTip">암기 팁이 여기에 표시됩니다.</div>
+
+        <!-- 대표 예시 단어 버튼 목록 (클릭하면 발음 재생) -->
+        <div class="kanji-examples-wrap">
+          <span class="kanji-examples-label">대표 예시 단어 (터치하면 발음 재생)</span>
+          <div id="kanjiExamplesList" class="kanji-examples-list"></div>
+        </div>
+
+        <div class="word-audio-actions" style="margin-top: 8px;">
+          <button id="kanjiSpeakBtn" class="replay-btn" type="button">🔊 대표 단어 듣기 <kbd>Space</kbd></button>
+        </div>
+
+        <div class="score-buttons">
+          <button class="score-btn score-0" type="button" data-score="0"><kbd>1</kbd> 다시 보기</button>
+          <button class="score-btn score-1" type="button" data-score="1"><kbd>2</kbd> 조금 헷갈림</button>
+          <button class="score-btn score-2" type="button" data-score="2"><kbd>3</kbd> 완벽히 외움</button>
+        </div>
+      </section>
+
+      <!-- [1-D] JLPT N5 문장 어순 조립 훈련 무대 -->
       <section class="detail-card hidden" id="builderStageCard">
         <div class="fc-status-row">
           <span id="builderCounter" class="fc-counter">문장 1 / 15</span>
@@ -219,7 +271,7 @@
         </div>
 
         <div class="builder-prompt-box">
-          <span class="face-label">JLPT N5 별표(★) 어순 대비 · 뜻에 맞게 조각을 순서대로 누르세요</span>
+          <span class="face-label">JLPT N5 어순 대비 · 뜻에 맞게 조각을 순서대로 누르세요</span>
           <h3 id="builderKoPrompt" class="builder-ko-text">저는 매일 일본어를 공부합니다.</h3>
         </div>
 
@@ -230,26 +282,29 @@
         <div id="builderWordBank" class="builder-word-bank"></div>
 
         <div class="builder-controls">
-          <button id="builderCheckBtn" class="quiz-primary-btn">✅ 정답 확인</button>
-          <button id="builderClearBtn" class="fc-nav-btn">↩️ 다시 담기</button>
-          <button id="builderSpeakBtn" class="fc-speak-btn">🔊 발음 듣기</button>
+          <button id="builderCheckBtn" class="quiz-primary-btn" type="button">✅ 정답 확인</button>
+          <button id="builderClearBtn" class="fc-nav-btn" type="button">↩️ 다시 담기</button>
+          <button id="builderSpeakBtn" class="fc-speak-btn" type="button">🔊 발음 듣기</button>
         </div>
 
         <div id="builderFeedback" class="quiz-feedback-box hidden" style="margin-top: 12px;"></div>
 
         <div class="fc-nav-row" style="margin-top: 12px; margin-bottom: 0;">
-          <button id="builderPrevBtn" class="fc-nav-btn">◀ 이전 문장</button>
-          <button id="builderNextBtn" class="fc-nav-btn">다음 문장 ▶</button>
+          <button id="builderPrevBtn" class="fc-nav-btn" type="button">◀ 이전 문장</button>
+          <button id="builderNextBtn" class="fc-nav-btn" type="button">다음 문장 ▶</button>
         </div>
       </section>
 
-      <!-- [1-D] 50음도 표 영역 -->
+      <!-- [1-E] 50음도 표 영역 -->
       <main id="kanaChartSection" class="chart-section hidden">
         <div id="columnHeaders" class="column-headers"></div>
         <div id="kanaGrid" class="kana-grid"></div>
       </main>
 
-      <!-- [1-E] 항목 세로 목록 영역 -->
+      <!-- [1-F] [신규] N5 기초 한자 5열 타일 그리드 -->
+      <main id="kanjiGridSection" class="kanji-grid-section hidden"></main>
+
+      <!-- [1-G] 항목 세로 목록 영역 -->
       <main id="wordListSection" class="word-list-section"></main>
     </div>
 
@@ -259,13 +314,13 @@
     <div id="flashcardView" class="hidden">
       <section class="fc-toolbar">
         <div class="fc-filter-group">
-          <button id="fcFilterAll" class="fc-filter-btn active" data-filter="all">전체</button>
-          <button id="fcFilterDue" class="fc-filter-btn" data-filter="due">⏰ 복습 도래</button>
-          <button id="fcFilterReview" class="fc-filter-btn" data-filter="review">미마스터</button>
+          <button id="fcFilterAll" class="fc-filter-btn active" type="button" data-filter="all">전체</button>
+          <button id="fcFilterDue" class="fc-filter-btn" type="button" data-filter="due">⏰ 복습 도래</button>
+          <button id="fcFilterReview" class="fc-filter-btn" type="button" data-filter="review">미마스터</button>
         </div>
         <div class="fc-right-tools">
-          <button id="fcToggleReadingBtn" class="fc-shuffle-btn" title="앞면 읽기 힌트 켜기/끄기">👁️ 읽기</button>
-          <button id="fcShuffleBtn" class="fc-shuffle-btn" title="카드 순서 무작위 섞기">🔀 섞기</button>
+          <button id="fcToggleReadingBtn" class="fc-shuffle-btn" type="button" title="앞면 읽기 힌트 켜기/끄기">👁️ 읽기</button>
+          <button id="fcShuffleBtn" class="fc-shuffle-btn" type="button" title="카드 순서 무작위 섞기">🔀 섞기</button>
         </div>
       </section>
 
@@ -273,7 +328,7 @@
         <div class="fc-empty-icon">🎉</div>
         <h3 id="fcEmptyTitle">오늘 복습할 카드를 모두 마쳤습니다!</h3>
         <p id="fcEmptyDesc">간격 반복(SRS) 일정에 따라 복습 시기가 되면 자동으로 나타납니다.</p>
-        <button id="fcShowAllBtn" class="replay-btn">전체 카드로 다시 보기</button>
+        <button id="fcShowAllBtn" class="replay-btn" type="button">전체 카드로 다시 보기</button>
       </section>
 
       <section id="fcStudyArea">
@@ -289,7 +344,7 @@
               <span class="face-label">FRONT · 클릭해서 뒤집기</span>
               <div class="fc-front-center">
                 <div id="fcFrontSub" class="fc-front-sub hidden"></div>
-                <div id="fcFrontChar" class="fc-front-char">〜は 〜です</div>
+                <div id="fcFrontChar" class="fc-front-char">時間</div>
               </div>
               <button id="fcFrontSpeakBtn" class="fc-speak-btn" type="button">🔊 발음 듣기 <kbd>R</kbd></button>
             </div>
@@ -297,8 +352,8 @@
             <div class="flashcard-face flashcard-back">
               <span class="face-label">BACK · 정답 및 해설</span>
               <div class="fc-back-header">
-                <span id="fcBackChar" class="fc-back-char">〜は 〜です</span>
-                <span id="fcBackReading" class="fc-back-reading">~은/는 ~입니다</span>
+                <span id="fcBackChar" class="fc-back-char">時間</span>
+                <span id="fcBackReading" class="fc-back-reading">시간</span>
               </div>
               <p id="fcBackTip" class="fc-back-tip">해설과 예문이 여기에 표시됩니다.</p>
               <button id="fcBackSpeakBtn" class="fc-speak-btn" type="button">🔊 예문까지 듣기 <kbd>R</kbd></button>
@@ -307,17 +362,17 @@
         </div>
 
         <div class="fc-nav-row">
-          <button id="fcPrevBtn" class="fc-nav-btn">◀ 이전 카드</button>
+          <button id="fcPrevBtn" class="fc-nav-btn" type="button">◀ 이전 카드</button>
           <span class="fc-flip-hint"><kbd>Space</kbd> 카드 뒤집기</span>
-          <button id="fcNextBtn" class="fc-nav-btn">다음 카드 ▶</button>
+          <button id="fcNextBtn" class="fc-nav-btn" type="button">다음 카드 ▶</button>
         </div>
 
         <div class="fc-eval-box">
           <p class="fc-eval-title">암기 상태를 선택하면 다음 복습 주기가 자동 계산됩니다</p>
           <div class="score-buttons">
-            <button class="fc-score-btn score-0" data-score="0"><kbd>1</kbd> 다시 보기<br><small>즉시 복습</small></button>
-            <button class="fc-score-btn score-1" data-score="1"><kbd>2</kbd> 조금 헷갈림<br><small>12시간 후</small></button>
-            <button class="fc-score-btn score-2" data-score="2"><kbd>3</kbd> 완벽히 외움<br><small>1~14일 후</small></button>
+            <button class="fc-score-btn score-0" type="button" data-score="0"><kbd>1</kbd> 다시 보기<br><small>즉시 복습</small></button>
+            <button class="fc-score-btn score-1" type="button" data-score="1"><kbd>2</kbd> 조금 헷갈림<br><small>12시간 후</small></button>
+            <button class="fc-score-btn score-2" type="button" data-score="2"><kbd>3</kbd> 완벽히 외움<br><small>1~14일 후</small></button>
           </div>
         </div>
       </section>
@@ -330,24 +385,24 @@
       <section id="quizSetupPanel">
         <div class="quiz-setup-card">
           <h2 class="quiz-section-title">🎯 실전 4지선다 모의 퀴즈</h2>
-          <p id="quizTargetDesc" class="quiz-target-desc">현재 범위: <strong>v2 JLPT N5 · N5 핵심 문법</strong></p>
+          <p id="quizTargetDesc" class="quiz-target-desc">현재 범위: <strong>v2 JLPT N5 · N5 어휘·표현</strong></p>
 
           <div class="quiz-type-group">
-            <button id="qTypeBtn1" class="quiz-type-btn active" data-qtype="forward">문법 빈칸 문제</button>
-            <button id="qTypeBtn2" class="quiz-type-btn" data-qtype="reverse">문형 → 뜻</button>
-            <button id="qTypeBtn3" class="quiz-type-btn" data-qtype="mixed">혼합 출제</button>
+            <button id="qTypeBtn1" class="quiz-type-btn active" type="button" data-qtype="forward">단어 → 뜻</button>
+            <button id="qTypeBtn2" class="quiz-type-btn" type="button" data-qtype="reverse">뜻·소리 → 단어</button>
+            <button id="qTypeBtn3" class="quiz-type-btn" type="button" data-qtype="mixed">혼합 출제</button>
           </div>
 
           <div class="quiz-start-actions">
-            <button id="startNormalQuizBtn" class="quiz-primary-btn">🚀 10문제 실전 테스트 시작하기</button>
-            <button id="startWrongQuizBtn" class="quiz-wrong-btn" disabled>📕 오답 집중 복습 시작 (0개)</button>
+            <button id="startNormalQuizBtn" class="quiz-primary-btn" type="button">🚀 10문제 실전 테스트 시작하기</button>
+            <button id="startWrongQuizBtn" class="quiz-wrong-btn" type="button" disabled>📕 오답 집중 복습 시작 (0개)</button>
           </div>
         </div>
 
         <div class="wrong-note-card">
           <div class="wrong-note-header">
             <h3>📕 나의 오답 노트 <span id="wrongTotalCount" class="wrong-count-pill">0</span></h3>
-            <button id="clearWrongNotesBtn" class="text-btn hidden">오답 전체 비우기</button>
+            <button id="clearWrongNotesBtn" class="text-btn hidden" type="button">오답 전체 비우기</button>
           </div>
           <p class="wrong-note-sub">퀴즈나 어순 조립에서 틀린 항목이 자동 저장됩니다. 복습에서 맞히면 자동 졸업합니다!</p>
           <div id="wrongEmptyMsg" class="wrong-empty-msg">아직 기록된 오답이 없습니다. 퀴즈를 풀며 실력을 점검해 보세요!</div>
@@ -359,7 +414,7 @@
         <div class="quiz-play-header">
           <span id="quizModeBadge" class="quiz-mode-badge">실전 퀴즈</span>
           <span id="quizProgressLabel" class="quiz-progress-label">문제 1 / 10</span>
-          <button id="quitQuizBtn" class="text-btn">그만하기</button>
+          <button id="quitQuizBtn" class="text-btn" type="button">그만하기</button>
         </div>
         <div class="quiz-progress-track">
           <div id="quizProgressFill" class="quiz-progress-fill" style="width: 10%;"></div>
@@ -377,7 +432,7 @@
         <div id="quizFeedbackBox" class="quiz-feedback-box hidden">
           <div id="quizFeedbackTitle" class="quiz-feedback-title">⭕ 정답입니다!</div>
           <p id="quizFeedbackTip" class="quiz-feedback-tip"></p>
-          <button id="quizNextBtn" class="quiz-primary-btn">다음 문제 ▶ <kbd>Space</kbd></button>
+          <button id="quizNextBtn" class="quiz-primary-btn" type="button">다음 문제 ▶ <kbd>Space</kbd></button>
         </div>
       </section>
 
@@ -393,20 +448,20 @@
           </div>
 
           <div class="result-actions">
-            <button id="retryQuizBtn" class="quiz-primary-btn">🔄 새 퀴즈 다시 풀기</button>
-            <button id="reviewMissedNowBtn" class="quiz-wrong-btn hidden">📕 틀린 문제 바로 복습하기</button>
-            <button id="backToQuizHomeBtn" class="fc-nav-btn">📋 퀴즈 홈 · 오답 노트로</button>
+            <button id="retryQuizBtn" class="quiz-primary-btn" type="button">🔄 새 퀴즈 다시 풀기</button>
+            <button id="reviewMissedNowBtn" class="quiz-wrong-btn hidden" type="button">📕 틀린 문제 바로 복습하기</button>
+            <button id="backToQuizHomeBtn" class="fc-nav-btn" type="button">📋 퀴즈 홈 · 오답 노트로</button>
           </div>
         </div>
       </section>
     </div>
 
-    <!-- 5. 하단 고정 4개 탭 내비게이션 (홈 / 학습실 / 카드 / 퀴즈) -->
+    <!-- 5. 하단 고정 4개 탭 내비게이션 -->
     <nav class="bottom-nav four-tabs">
-      <button class="nav-item active" data-tab="home">🏠 홈</button>
-      <button class="nav-item" data-tab="chart">📖 학습실</button>
-      <button class="nav-item" data-tab="flashcard">🗂️ 카드</button>
-      <button class="nav-item" data-tab="quiz">
+      <button class="nav-item active" type="button" data-tab="home">🏠 홈</button>
+      <button class="nav-item" type="button" data-tab="chart">📖 학습실</button>
+      <button class="nav-item" type="button" data-tab="flashcard">🗂️ 카드</button>
+      <button class="nav-item" type="button" data-tab="quiz">
         🎯 퀴즈 <span id="navWrongBadge" class="nav-badge hidden">0</span>
       </button>
     </nav>
@@ -419,7 +474,6 @@
   <div id="aboutModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="aboutModalTitle">
     <div class="modal-card">
       <div class="modal-header">
-        <!-- [변경] 아이콘 + 영문 KanaStep + 일본어 부제(かなステップ) -->
         <h2 id="aboutModalTitle" class="modal-brand-title">
           <img src="./icon.svg" alt="KanaStep 로고" class="brand-icon small">
           <span>KanaStep <small class="jp-subtitle">かなステップ</small></span>
@@ -441,6 +495,13 @@
         </div>
 
         <div class="about-row">
+          <span class="about-label">📚 현재 탑재 콘텐츠 (v2.8)</span>
+          <p class="about-desc">
+            히라가나·가타카나(208자) · 입문 단어(100) · JLPT N5 어휘(500) · N5 기초 한자(100) · N5 핵심 문법(30) · 문장 어순 조립(15)
+          </p>
+        </div>
+
+        <div class="about-row">
           <span class="about-label">🛠️ 사용 기술</span>
           <div class="tech-tags">
             <span class="tech-tag">HTML5</span>
@@ -457,12 +518,14 @@
     </div>
   </div>
 
-  <!-- 데이터 파일 5종 -> 핵심 동작(app.js) -> 정보 모달(about.js) -> PWA 등록(pwa.js) 순서로 실행 -->
+  <!-- 데이터 파일 7종 -> 핵심 동작(app.js) -> 정보 모달(about.js) -> PWA 등록(pwa.js) -->
   <script src="data.js"></script>
   <script src="words_data.js"></script>
   <script src="n5_data.js"></script>
   <script src="n5_vocab_extra.js"></script>
   <script src="n5_expansion_pack2.js"></script>
+  <script src="n5_vocab_pack3.js"></script>
+  <script src="n5_kanji_data.js"></script>
   <script src="app.js"></script>
   <script src="about.js"></script>
   <script src="pwa.js"></script>

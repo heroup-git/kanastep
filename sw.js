@@ -1,14 +1,15 @@
 /**
  * ============================================================
- * KanaStep 서비스 워커 (Service Worker) v2.7
- * - 아이콘+영문 브랜딩 변경 사항이 기기에 바로 반영되도록 CACHE_NAME을 v2-7로 갱신
+ * KanaStep 서비스 워커 (Service Worker) v2.8
+ * - 새 확장팩(n5_vocab_pack3.js, n5_kanji_data.js)을 오프라인 보관 목록에 추가
+ * - CACHE_NAME을 v2-8로 올려 스마트폰·태블릿이 새 버전을 즉시 반영하도록 설정
  * ============================================================
  */
 
 // 보관함(캐시) 이름 — 버전 글자를 바꾸면 기기가 옛날 파일을 비우고 새 파일을 받아옴
-const CACHE_NAME = "kanastep-cache-v2-7";
+const CACHE_NAME = "kanastep-cache-v2-8";
 
-// 오프라인 실행을 위해 미리 저장해 둘 필수 파일 목록
+// 오프라인 실행을 위해 미리 기기에 저장해 둘 필수 파일 전체 목록 (총 15개)
 const CORE_FILES = [
   "./",
   "./index.html",
@@ -18,6 +19,8 @@ const CORE_FILES = [
   "./n5_data.js",
   "./n5_vocab_extra.js",
   "./n5_expansion_pack2.js",
+  "./n5_vocab_pack3.js",
+  "./n5_kanji_data.js",
   "./app.js",
   "./about.js",
   "./pwa.js",
@@ -33,7 +36,7 @@ self.addEventListener("install", (event) => {
   self.skipWaiting();
 });
 
-// [2단계: 활성화] 이전 버전(v2-6 등)의 낡은 캐시 보관함 자동 삭제
+// [2단계: 활성화] 이전 버전(v2-7 등)의 낡은 캐시 보관함 자동 삭제
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => {
